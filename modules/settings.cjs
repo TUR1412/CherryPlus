@@ -138,6 +138,7 @@ function changeGeneral(code, once) {
   return once(once(code,finite,elm),root,defs+'\n'+root);
 }
 function changeStatusSchema(code,once){
+  code=require('./reply-order.cjs').changeReplyHistory(code,once);
   const {cherryFacts,cherryPiCategory}=require('./match.cjs');
   const fn='function serializeNestedProviderErrorAtDepth(value, depth) {';
   code=once(code,fn,cherryFacts.toString()+'\n'+cherryPiCategory.toString()+'\n'+fn);

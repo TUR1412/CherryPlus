@@ -247,6 +247,7 @@ function changeService(code,once){
 function changeCaller(code,once){
   code=require('./key-batch.cjs').changeKeyHandlers(code,once);
   code=require('./input-preview.cjs').changeInputPreview(code,once);
+  code=require('./reply-order.cjs').changeReplyOrder(code,once);
   code=once(code,'this.retryStatus = event.state === "retrying" ? event : void 0;', 'this.retryStatus = event.state === "settled" ? void 0 : event;');
   code=once(code,'retryActive = event.state === "retrying";', 'retryActive = event.state !== "settled";');
   code=once(code,'let transportFailure;','let transportFailure, cherrySource;');

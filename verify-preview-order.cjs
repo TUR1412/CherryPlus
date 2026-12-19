@@ -248,7 +248,8 @@ function checkAgent(code,before,after){
   const commit=live.add(body('正式回答'));
   assert.deepEqual(after([],{reader}).keys,[...formal,commit]);
 }
-for(const name of ['useMessageActivityState','useMessageListRenderConfig']){
+module.exports={renderer,makeTransport};
+if(require.main===module)for(const name of ['useMessageActivityState','useMessageListRenderConfig']){
   const src=bundle('out/renderer/assets/'+name),patched=patch(src);
   const before=renderer(src),after=renderer(patched);
   checkChat(before,after);checkAgent(patched,before,after);

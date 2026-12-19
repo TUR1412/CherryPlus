@@ -1,7 +1,9 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {stockFile,unpack,sha}=require('./modules/archive.cjs');
-const source=unpack(fs.readFileSync(stockFile(process.argv[2])));
+const pinned=fs.readFileSync(stockFile(process.argv[2]));
+assert.equal(sha(pinned),'743976864fbfd5abe28196dbcd7670aed1f8a7bbc38b25917c079bf245c7fe5a');
+const source=unpack(pinned);
 const {parts}=require('./Rules.json');
 function get(name,apply=true){
   const prefix=name==='main'?'out/main/main.js':'out/'+(['AgentSessionMessageService','streamManager','ModelService'].includes(name)?'main/':'renderer/assets/')+name+'-';
@@ -13,4 +15,4 @@ function get(name,apply=true){
   for(const r of part.rules){assert.equal(code.split(r.from).length,r.count+1);code=code.split(r.from).join(r.to)}
   assert.equal(sha(code),part.updated);return code;
 }
-module.exports={get};
+module.exports={get,stockText:source.text};

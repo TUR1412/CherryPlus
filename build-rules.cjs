@@ -10,7 +10,7 @@ const id='743976864fbfd5abe28196dbcd7670aed1f8a7bbc38b25917c079bf245c7fe5a';
 const stock=fs.readFileSync(require('./modules/archive.cjs').stockFile(process.argv[2]));
 if(sha(stock)!==id)throw Error('original');
 const source=unpack(stock),test=plan(stock);
-console.log('Expected V3.5.5 artifact:',test.hash);
+console.log('Expected V3.5.6 artifact:',test.hash);
 const parts=[];
 const general=[...test.changes.keys()].find(p=>p.includes('/general-'));
 const pref=source.text(general).split('\n').find(t=>/^import .* as usePreference,/.test(t));
@@ -40,6 +40,7 @@ for(const [name,data] of test.changes){
     guard('case "input-state":','case "steer-boundary":');
     guard('deliverRuntimeChunk(entry, chunk) {','enqueueTurnChunk(turn, chunk) {');
     guard('var ReplyLedger = class ReplyLedger {','// src/main/ai/agentSession/RootMessageProjection.ts');
+    guard('var RootMessageProjection = class {','// src/main/ai/agentSession/AgentSessionRuntimeService.ts');
     guard('var PreferenceSeeder = class','// src/main/data/db/seeding/seeders/presetProviderSeeder.ts');
     guard('const onFailure = request.requestOptions?.onModelTransportFailure;','async streamSdkText(request, signal, extraFeatures, reportTransportFailure) {');
     guard('streamSimple: (model, context, options) => {','const result = await stream.result();');
@@ -55,7 +56,10 @@ for(const [name,data] of test.changes){
     if(work!==final)throw Error('caller');
   }else if(prefix.endsWith('AgentSessionMessageService-')){
     guard('function serializeNestedProviderErrorAtDepth(value, depth) {','function serializeNestedProviderError(value) {');
-    title='智能体预览消息';guard('var RetryPartDataSchema = ','var ComposerMessageFileTokenPayloadSchema = ');changeStatusSchema(src,once);
+    guard('function orderAgentTimelineParts(parts, readStored) {','// src/shared/types/mcpApp.ts');
+    guard('settleRecoveredReply(target, status, sources, errorPart) {','const ordered = orderAgentTimelineParts(entries, () => stored);');
+    guard('toHistoryMessages(database, sessionId, storedRows, deferToolOutputs) {','listApprovalMessages(sessionId) {');
+    title='智能体预览与回复顺序';guard('var RetryPartDataSchema = ','var ComposerMessageFileTokenPayloadSchema = ');changeStatusSchema(src,once);
   }else if(prefix.endsWith('useMessageActivityState-')||prefix.endsWith('useMessageListRenderConfig-')){
     guard('var MessageErrorInfo = ({ partId, error, message }) => {','var ErrorBlock_default =');
     title='实时预览与错误提示';guard('var RetryStatusBlock = ({ data }) => {','var RetryStatusBlock_default =');changeStatusBlock(src,once);

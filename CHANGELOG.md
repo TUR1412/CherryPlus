@@ -2,6 +2,26 @@
 
 [简体中文](README.md) · [English](README.en.md) · [Build & verification](BUILD.md)
 
+## 3.5.6 — Windows x64 · Cherry Studio 2.2.8
+
+### 修复智能体回复完成后的段落倒序
+
+- **正文顺序**：修复多步工具调用结束后，开场白或中间说明被挪到最终答案下方的问题。收尾时按来源、片段类型和内容匹配已有正文，避免后补的空白或思考片段占用正文位置。
+- **保存与恢复**：在流式输出转为正式消息、恢复中断任务和重新打开会话时，保持正文、片段编号和时间线位置一一对应。工具调用仍按原来的相对顺序显示。
+- **插话与分界**：不把文字移过用户插入的文字、图片或上下文压缩分界。修正只针对同一来源内能确认先后关系的片段，不把整组工具或独立来源重新排序。
+- **旧会话**：读取历史消息时，如果保存的来源索引能确认片段顺序，就在显示时校正。不会批量改写数据库。索引缺失、编号冲突或边界不明确时保留原顺序。
+- **兼容与验证**：支持从已识别的 3.5.5 升级，仅适配已核验的 Cherry Studio 2.2.8 Windows x64。新增离线回归测试，覆盖长回复、重复文本、并行工具、暂停与出错恢复，以及两套消息渲染路径。
+
+### Fix paragraph order when Agent replies finish
+
+- **Reply order.** Fixed opening or intermediate paragraphs appearing below the final answer after multiple tool calls. Reconciliation matches existing text by source, part type and content so late blank or reasoning blocks do not take its place.
+- **Saving and recovery.** Text, part IDs and timeline positions stay aligned when a stream becomes a saved reply, an interrupted run resumes or a session reopens. Tool calls keep their relative order.
+- **Input boundaries.** Corrections do not move text across a user follow-up, an image input or a context compaction boundary. Only parts with a known order within the same source are moved. Independent sources and tool groups are not globally sorted.
+- **Older sessions.** The history view corrects an inversion only when the saved source index identifies the parts. There is no database migration. Missing mappings, conflicting IDs or uncertain boundaries leave the original order intact.
+- **Compatibility and tests.** Supports upgrades from recognized 3.5.5 installations on the verified Windows x64 build of Cherry Studio 2.2.8. New offline tests cover long replies, repeated text, parallel tools, pauses, errors and both message render paths.
+
+[下载 / Download](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.5.6/CherryPlus.exe) · [SHA-256](https://github.com/TUR1412/CherryPlus/blob/v3.5.6/SHA256SUMS) · [源码 / Source](https://github.com/TUR1412/CherryPlus/tree/v3.5.6) · [对比 / Compare](https://github.com/TUR1412/CherryPlus/compare/v3.5.5...v3.5.6)
+
 ## 3.5.5 — Windows x64 · Cherry Studio 2.2.8
 
 ### 简化模型检测，保留检查结果
