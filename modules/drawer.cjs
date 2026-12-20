@@ -27,7 +27,7 @@ function changeDrawer(code,once,preferenceImport) {
     if(!code.includes(' as '+dep+' } from'))throw Error('密钥管理图标缺失：'+dep);
   }
   edit('const { data: apiKeysData } = useProviderApiKeys(providerId);','const { data: apiKeysData, refetch: refreshKeys } = useProviderApiKeys(providerId);');
-  edit('const { addApiKey, updateApiKey, deleteApiKey } = useProviderMutations(providerId);','const { addApiKey, updateApiKey, deleteApiKey, cherryManageKeys, cherryImportKeys } = useProviderMutations(providerId);');
+  edit('const { addApiKey, updateApiKey, deleteApiKey } = useProviderMutations(providerId);','const { addApiKey, updateApiKey, deleteApiKey, cherrySetEnabled, cherryManageKeys, cherryImportKeys } = useProviderMutations(providerId);');
   const enabled='const enabledCount = apiKeys.filter((item) => item.isEnabled).length;';
   edit(enabled,[
     'const [rows]=useCherryHealthPref("chat.retry.local_health_v2",{optimistic:false});',
@@ -39,7 +39,10 @@ function changeDrawer(code,once,preferenceImport) {
     'import_react.useLayoutEffect(()=>{setKeyPanel("");showImport("");setTab("all");setQuery("");setPage(0);setHealthyOnly(false)},[open,providerId]);',
     'const [marks]=useCherryHealthPref("chat.retry.local_start_marks_v1");',
     'const [notes]=useCherryHealthPref("chat.retry.local_auth_notes_v1");',
-    'const state=import_react.useMemo(()=>{const s=keyOverview(providerId,apiKeys,rows);s.index=cherryKeySearchIndex(s,providerId,marks,notes);return s},[providerId,apiKeys,rows,marks,notes]);',
+    'const [balanceProviders]=useCherryHealthPref("chat.retry.local_balance_notice_only_v1");',
+    'const [balanceNotes]=useCherryHealthPref("chat.retry.local_balance_notices_v1");',
+    'const balanceOnly=Array.isArray(balanceProviders)&&balanceProviders.includes(providerId);',
+    'const state=import_react.useMemo(()=>{const s=keyOverview(providerId,apiKeys,rows);s.index=cherryKeySearchIndex(s,providerId,marks,notes,balanceNotes);return s},[providerId,apiKeys,rows,marks,notes,balanceNotes]);',
     'const enabledCount=state.enabled;',
     'const {filtered,needle,pending,histories,issues}=import_react.useMemo(()=>cherryKeySelection(state,tab,query,editingId,healthyOnly),[state,tab,query,editingId,healthyOnly]);',
     'const editIndex=editingId?filtered.findIndex(entry=>entry.id===editingId):-1;',
@@ -51,12 +54,14 @@ function changeDrawer(code,once,preferenceImport) {
   edit(toggle,toggle+'\n'+[
     'const matched=filtered.length;',
     'const selection=useCherrySelection({providerId,open,panel:keyPanel,tab,query,healthyOnly,filtered,visibleKeys,state});',
-    'const keyActions=useCherryKeyActions({providerId,open,state,rows,persist,cherryManageKeys,refetch:refreshKeys,pending,histories,issues,matched,selection});',
-    'const {review,clearHistory}=keyActions;',
+    'const showingOnly=import_react.useRef(false);',
+    'const keyActions=useCherryKeyActions({providerId,open,state,rows,persist,cherryManageKeys,cherrySetEnabled,metadata:apiKeysData?.cherrySwitch,filtered,refetch:refreshKeys,pending,histories,issues,matched,selection,afterSwitch:a=>{setKeyPanel("");showImport("");showingOnly.current=a==="only";if(a==="only"||a==="restore"){setQuery("");setTab(a==="only"?"on":"all");setPage(0);setHealthyOnly(false)}}});',
+    'const {review,clearHistory,switches}=keyActions;',
+    'import_react.useLayoutEffect(()=>{showingOnly.current=false},[providerId,open]);',
     'const resetNotice=()=>{showImport("");keyActions.resetNotice()};',
     'const picker=useCherryKeyPicker({providerId,open,state,persist,refetch:refreshKeys,resetNotice,setNotice:showImport});',
-    'const select=v=>{resetNotice();picker.expand(null);setTab(v);setPage(0);setHealthyOnly(false)};',
-    'const search=v=>{resetNotice();picker.expand(null);setQuery(v);setPage(0)};',
+    'const select=v=>{showingOnly.current=false;resetNotice();picker.expand(null);setTab(v);setPage(0);setHealthyOnly(false)};',
+    'const search=v=>{if(showingOnly.current&&v&&tab==="on"&&!selection.active)select("all");resetNotice();picker.expand(null);setQuery(v);setPage(0)};',
     'const filterHealthy=()=>{select("all");setHealthyOnly(!healthyOnly)};',
     'const resetFilters=()=>{select("all");search("")};',
     'const locate=()=>{const id=state.index.last,n=state.ordinals.get(id);if(n){select("all");search("#"+n);setKeyPanel("");picker.expand(id)}};',
@@ -65,8 +70,8 @@ function changeDrawer(code,once,preferenceImport) {
     'import_react.useLayoutEffect(()=>{const node=listNode.current?.querySelector?.("[data-slot=scroll-area-viewport]");if(node)node.scrollTop=0},[needle]);',
     'import_react.useLayoutEffect(()=>{const prev=lastMatch.current;lastMatch.current={needle,id:numberMatch};if(prev?.needle===needle&&prev.id&&numberMatch&&numberMatch!==prev.id){setQuery("");picker.expand(null);setPage(0)}},[needle,numberMatch]);',
     'import_react.useEffect(()=>{if(!importNotice)return;const timer=setTimeout(()=>showImport(""),4200);return ()=>clearTimeout(timer)},[importNotice]);',
-    'import_react.useLayoutEffect(()=>{if(review||draft)picker.expand(null)},[review,!!draft]);',
-    'const toolbar=importing?import_react.createElement(CherryImportKeys,{providerId,entries:apiKeys,submit:cherryImportKeys,persist,busy:saving,close:()=>setKeyPanel(""),complete:msg=>{setKeyPanel("");select("all");search("");showImport(msg)}},providerId):import_react.createElement(KeyHealthTools,{state,tab,select,query,search,selection,locate,resetFilters,disabled:saving||!!draft,automatic,setAuto,pending,histories,issues,matched,healthyOnly,filterHealthy,...keyActions,panel:keyPanel,notice:importNotice,mode:id=>{resetNotice();picker.expand(null);setKeyPanel(id)}});',
+    'import_react.useLayoutEffect(()=>{if(review||draft)picker.expand(null);if(review?.kind==="switch")listNode.current?.parentElement?.querySelector?.("[data-cherry-switch-review]")?.scrollIntoView?.({block:"nearest"})},[review,!!draft]);',
+    'const toolbar=importing?import_react.createElement(CherryImportKeys,{providerId,entries:apiKeys,submit:cherryImportKeys,persist,busy:saving,close:()=>setKeyPanel(""),complete:msg=>{setKeyPanel("");select("all");search("");showImport(msg)}},providerId):import_react.createElement(KeyHealthTools,{state,tab,select,query,search,selection,locate,resetFilters,balanceOnly,disabled:saving||!!draft,automatic,setAuto,pending,histories,issues,matched,healthyOnly,filterHealthy,...keyActions,panel:keyPanel,notice:importNotice,mode:id=>{resetNotice();picker.expand(null);setKeyPanel(id)}});',
     'const pages=!importing&&!draft?.isNew&&import_react.createElement(CherryKeyPages,{count:matched,page:currentPage,size:pageSize,go:n=>{setPage(n);picker.expand(null)},disabled:saving||!!draft||!!review});'
   ].join('\n'));
   const summary='className: apiKeyListClasses.summaryMeta,';
@@ -81,17 +86,20 @@ function changeDrawer(code,once,preferenceImport) {
        'apiKeys.length && !filtered.length && !draft ? import_react.createElement("div",{role:"status",className:"px-4 py-6 text-center text-muted-foreground text-sm"},tab==="issues"&&!needle?"暂无异常密钥":tab==="history"&&!needle?"暂无历史异常":"无匹配密钥") : null,\nvisibleKeys.map((entry) => (0, import_jsx_runtime.jsx)("div", {\nstyle:{paddingBlock:9,paddingInline:12,...(state.flags.has(entry.id)&&state.flags.get(entry.id).historical!==true?{background:"color-mix(in srgb, var(--destructive, #dc2626) 3%, transparent)",boxShadow:"inset 2px 0 var(--destructive, #dc2626)"}:{})},');
   edit('className: apiKeyListClasses.listScroller,','className: apiKeyListClasses.listScroller,style:{maxHeight:review?"min(48vh, max(116px, calc(100vh - 496px)))":keyPanel==="manage"||keyPanel==="pick"?"min(52vh, max(124px, calc(100vh - 472px)))":"min(60vh, max(132px, calc(100vh - 394px)))"},');
   const row='(0, import_jsx_runtime.jsx)(ApiKeyDisplayRow, {';
-  edit(row,row+'\nhealth: state.flags.get(entry.id), onClearHistory: draft||selection.active?undefined:()=>clearHistory(entry),picker,selection,searchInfo:state.index.byId.get(entry.id),ordinal:state.ordinals.get(entry.id),blockPick:!!draft,');
+  edit(row,row+'\nhealth: state.flags.get(entry.id), onClearHistory: draft||selection.active?undefined:()=>clearHistory(entry),picker,selection,switches,searchInfo:state.index.byId.get(entry.id),ordinal:state.ordinals.get(entry.id),blockPick:!!draft,');
   edit('saving,\n\t\t\t\t\t\t\t\tonEdit: () => startEdit(entry),','saving: saving || !!review,\n\t\t\t\t\t\t\t\tonEdit: () => startEdit(entry),');
   edit('function ApiKeyDisplayRow({ entry, saving, onEdit, onRemove, onToggleEnabled }) {',
-       'function ApiKeyDisplayRow({ entry, saving, onEdit, onRemove, onToggleEnabled, health, onClearHistory, picker, selection, searchInfo, ordinal, blockPick }) {');
+       'function ApiKeyDisplayRow({ entry, saving, onEdit, onRemove, onToggleEnabled, health, onClearHistory, picker, selection, switches, searchInfo, ordinal, blockPick }) {');
   const display='className: apiKeyListClasses.keyDisplayRow,\n\t\tchildren: [';
   edit(display,'className: apiKeyListClasses.keyDisplayRow,style:{flexWrap:"wrap",rowGap:5,columnGap:7},\n\t\tchildren: [selection.active?import_react.createElement("input",{type:"checkbox",checked:selection.has(entry),disabled:saving,"aria-label":"选择密钥 #"+ordinal,onChange:()=>selection.toggle(entry),style:{width:16,height:16,cursor:"pointer",accentColor:"var(--primary)"}}):null,import_react.createElement(CherryKeyNumber,{entry,picker,ordinal,disabled:saving||blockPick||selection.active}),');
-  edit('title: t("settings.provider.api_key.copy"),\n\t\t\t\tclassName:', 'title: t("settings.provider.api_key.copy"),disabled:saving||selection.active,\n\t\t\t\tclassName:');
+  edit('title: t("settings.provider.api_key.copy"),\n\t\t\t\tclassName:', 'title: selection.active?"切换选择":t("settings.provider.api_key.copy"),disabled:saving,\n\t\t\t\tclassName:');
+  edit('onClick: handleCopy,\n\t\t\t\tchildren: maskedKey === entry.key', 'onClick: selection.active?()=>selection.toggle(entry):handleCopy,\n\t\t\t\tchildren: maskedKey === entry.key');
+  // Let the whole action cluster wrap, never the masked value underneath a button.
+  edit('className: apiKeyListClasses.keyTextBlock,','className: apiKeyListClasses.keyTextBlock,style:{minWidth:80,flex:"1 1 80px"},');
   const keyActionsAnchor='className: apiKeyListClasses.keyRowActions,\n\t\t\tchildren: [\n\t\t\t\t/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {\n\t\t\t\t\tcontent: t("settings.provider.api_key.copy"),';
-  edit(keyActionsAnchor,'style:selection.active?{display:"none"}:undefined,'+keyActionsAnchor);
+  edit(keyActionsAnchor,'style:selection.active?{display:"none"}:{marginInlineStart:"auto",maxWidth:"100%",flexWrap:"wrap",justifyContent:"flex-end"},'+keyActionsAnchor.replace('children: [','children: [!selection.active&&import_react.createElement(CherryOnlyKey,{entry,ordinal,switches,disabled:saving||blockPick}),'));
   const actionsEnd='onCheckedChange: onToggleEnabled\n\t\t\t\t})\n\t\t\t]\n\t\t})';
-  edit(actionsEnd+']',actionsEnd+',health?import_react.createElement(KeyHealthFlag,{flag:health,entry,disabled:saving,onClear:onClearHistory}):null,health||searchInfo.note?import_react.createElement(CherryKeyEvidence,{flag:health,note:searchInfo.note,rank:searchInfo.rank,ordinal}):null,picker.expanded===entry.id?import_react.createElement("div",{style:{flex:"1 0 100%",minWidth:0}},import_react.createElement(CherryKeyChoice,{entry,ordinal,health,picker,rank:searchInfo.rank,disabled:saving||blockPick})):null]');
+  edit(actionsEnd+']',actionsEnd+',health?import_react.createElement(KeyHealthFlag,{flag:health,entry,disabled:saving,onClear:onClearHistory}):null,searchInfo.balance?import_react.createElement(CherryBalanceNotice,{notice:searchInfo.balance}):null,health||searchInfo.note?import_react.createElement(CherryKeyEvidence,{flag:health,note:searchInfo.note,rank:searchInfo.rank,ordinal}):null,picker.expanded===entry.id?import_react.createElement("div",{style:{flex:"1 0 100%",minWidth:0}},import_react.createElement(CherryKeyChoice,{entry,ordinal,health,picker,rank:searchInfo.rank,disabled:saving||blockPick})):null]');
   edit('checked: entry.isEnabled,\n\t\t\t\t\tdisabled: saving,','checked: entry.isEnabled,\n"aria-label": (entry.isEnabled?"停用 ":"启用 ")+maskStoredApiKey(entry.key),\n\t\t\t\t\tdisabled: saving,');
   // Keep the chooser inside the scroll area so a nested portal cannot hide it.
   const start=code.indexOf('addableEndpointTypes.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DropdownMenu, {');

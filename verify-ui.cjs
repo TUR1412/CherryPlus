@@ -35,6 +35,8 @@ assert.deepEqual(api.cherryRetryCodes('404 408,429，5xx; 404'),['404','408','42
 assert.equal(api.cherryRetryCodes('401,403'),null);
 const preview=(status,message,rules=[])=>api.cherryRulePreview(rules,'relay',status,message,prefs['chat.retry.local_codes_v1']);
 assert.match(preview(403,'INSUFFICIENT_BALANCE'),/同服务商其他启用 Key/);
+assert.match(api.cherryRulePreview([],'relay',403,'INSUFFICIENT_BALANCE','',['relay']),/仅提醒.*不自动停用/);
+assert.doesNotMatch(api.cherryRulePreview([],'relay',403,'INSUFFICIENT_BALANCE','',['other']),/仅提醒/);
 assert.match(preview(401,'Unauthorized'),/最多尝试一轮/);
 assert.match(preview(401,'account_banned'),/停止/);
 assert.match(preview(400,'Provider demo cannot be routed through the internal gateway for pi agents: '+'.'.repeat(5300)+' downstream invalid api key'),/网关路由拒绝/);

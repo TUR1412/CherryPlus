@@ -13,6 +13,8 @@ const defaults = {
   'chat.retry.local_auth_notes_v1': [],
   'chat.retry.local_start_marks_v1': [],
   'chat.retry.local_auto_pause_v2': true,
+  'chat.retry.local_balance_notice_only_v1': [],
+  'chat.retry.local_balance_notices_v1': [],
   'chat.retry.local_text_rules_v3': []
 };
 function cherryRetryCodes(raw) {

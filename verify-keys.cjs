@@ -53,6 +53,7 @@ function mount(db=fixture(),locks,source=body){
   let cache=structuredClone(db),cursor=0,dirty=false,inFlight=0;
   const slots=[],effects=[],writes=[],calls=[],alerts=[],reads=[];
   const ui={db,calls,writes,alerts,reads,publish:()=>{cache=structuredClone(db)}};
+  const localSwitches={},switchModule=require('./modules/key-switch.cjs');
   function effect(run,deps){
     const i=cursor++,old=slots[i];
     if(old&&deps.every((d,n)=>Object.is(d,old.deps[n])))return;
@@ -64,14 +65,22 @@ function mount(db=fixture(),locks,source=body){
   const env={import_react:react,import_jsx_runtime:{jsx,jsxs:jsx},navigator:{locks},apiKeyListClasses:{keyRow:'row'},v4:()=> 'new-id',
     loggerService:{withContext:()=>({error:()=>alerts.push('persist error')})},useTranslation:()=>({t:x=>x}),
     toast:{warning:msg=>alerts.push(msg),error:msg=>alerts.push(msg)},useCopyToClipboard:()=>[false,()=>ui.copied=true],
-    useProviderApiKeys:()=>({data:{keys:cache.keys}}),
+    useProviderApiKeys:()=>({data:{keys:cache.keys,cherrySwitch:switchModule.cherrySwitchView(localSwitches,'p',cache.keys)},refetch:async()=>ui.publish()}),
     useCherryHealthPref:(k,options)=>{
       if(k==='chat.retry.local_auth_notes_v1')return [cache.notes??[]];
+      if(k==='chat.retry.local_balance_notices_v1')return [cache.balanceNotes??[]];
+      if(k==='chat.retry.local_balance_notice_only_v1')return [cache.balanceProviders??[]];
       if(k==='chat.retry.local_start_marks_v1')return [cache.marks??[]];
       assert([AUTO,HEALTH].includes(k));const field=k===HEALTH?'rows':'automatic';
       return [cache[field],async value=>{if(k===HEALTH)assert.equal(options.optimistic,false);writes.push(k);db[field]=structuredClone(value);ui.publish()}];
     },
     window:{api:{preference:{set:async(k,v)=>{
+      if(k==='chat.retry.local_balance_notice_only_v1'){
+        assert.deepEqual(Object.keys(v).sort(),['cherryBalance','enabled','providerId']);
+        assert.equal(v.cherryBalance,'set');writes.push(k);
+        const providers=new Set(db.balanceProviders);if(v.enabled)providers.add(v.providerId);else providers.delete(v.providerId);
+        db.balanceProviders=[...providers];ui.publish();return true;
+      }
       assert.equal(k,HEALTH);writes.push(k);await ui.beforeClear?.();const initial=db.rows.length;
       db.rows=require('./modules/key-batch.cjs').cherryDropHistory(db.rows,v.providerId,v.drop);ui.publish();return initial-db.rows.length},get:async k=>{assert.equal(k,HEALTH);reads.push(k);const rows=structuredClone(db.rows);await ui.onRead?.();return rows}}}},
     dataApiService:{get:async (p,{query})=>{
@@ -87,6 +96,22 @@ function mount(db=fixture(),locks,source=body){
     }},
     useProviderMutations:p=>({
       async cherryImportKeys(keys,enable){calls.push(['import',keys.length,enable]);db.keys.push(...keys.map((key,i)=>({id:'import-'+i,isEnabled:enable,key})));ui.publish();return {added:keys.length,skipped:0}},
+      async cherrySetEnabled(payload){
+        assert.equal(p,'p');assert.equal(++inFlight,1);
+        try{
+          assert.doesNotMatch(JSON.stringify(payload),/HIDDEN-FIXTURE|tiny|测试 Alpha/);
+          calls.push([payload.action,payload.ids.length]);await ui.onSwitch?.(payload);
+          const tx={select(){return this},from(){return this},where(){return this},limit(){return this},
+            all:()=>[{providerId:p,apiKeys:db.keys}],update(){return this},returning(){return this},set:x=>{db.keys=x.apiKeys;return tx}};
+          const mocked={require,assertManagedCherryProviderMutationAllowed:()=>{},assertProviderAvailable:()=>{},
+            require_Application:{application:{get:k=>k==='DbService'?{getDb:()=>({transaction:f=>f(tx)})}:{get:()=>db.rows}}},
+            require_message:{userProviderTable:{},eq:()=>null},cherryIssueIndex:require('./modules/key-issues.cjs').cherryIssueIndex,
+            ...switchModule};
+          localSwitches.cherryHealth={switches:()=>{}};
+          const run=new Function(...Object.keys(mocked),'return ('+switchModule.cherrySetEnabled.toString()+');')(...Object.values(mocked));
+          const outcome=run(localSwitches,p,payload);ui.publish();return outcome;
+        }finally{inFlight--}
+      },
       async cherryManageKeys({action,items}){
         assert.equal(p,'p');assert.equal(++inFlight,1);
         try{
@@ -219,7 +244,7 @@ async function pause(){
   console.log('PASS: only enabled pending keys paused, re-enabled history protected, manual-only disabled keys untouched');
 }
 async function picked(){
-  const demo=mount();demo.click('一键管理');demo.click('多选删除');
+  const demo=mount();demo.click('一键管理');demo.click('多选管理');
   const mark=n=>demo.find(x=>x.props['aria-label']==='选择密钥 #'+n).props.onChange();
   const go=n=>demo.find(x=>x.props['aria-label']===n).props.onClick();
   mark(1);mark(2);mark(5);go('下一页');mark(45);assert(demo.button('删除所选 4'));
@@ -256,4 +281,50 @@ async function picker(){
   const c=mount();c.search('#230');c.find(n=>n.props['aria-label']==='轮询起点 #230').props.onClick();assert.match(text(c.render()),/#230 → #1 → #5/);
   console.log('PASS: pages, # lookup, pointer selection, preview wraps and skips disabled, double click and provider change');
 }
-if(require.main===module)(async()=>{await filters();await deletion();await history();await pause();await picked();await largeList();await picker()})().catch(error=>{console.error('FAIL:',error.name,error.message,String(error.stack).split('\n').filter(s=>s.includes('verify-keys.cjs:')).join('\n'));process.exitCode=1});
+async function providerNotices(){
+  const sample=fixture(),saved=structuredClone(sample.keys);
+  sample.automatic=true;sample.balanceProviders=['other'];
+  sample.balanceNotes=[{p:'p',k:'112',status:403,at:300},{p:'other',k:'113',status:403,at:301},
+    {p:'p',k:'1',status:403,at:302},{p:'p',k:'gone',status:403,at:303}];
+  const d=mount(sample),policy=()=>d.find(el=>el.props['aria-label']==='仅此服务商余额不足只提醒').props;
+  assert(!policy().checked);assert(d.button('余额异常已停用 3'));
+  await policy().onCheckedChange(true);assert(policy().checked);assert(sample.automatic);assert.deepEqual(sample.balanceProviders,['other','p']);
+  d.render(false);d.render();assert(policy().checked);
+  d.click('余额待核实 1');assert.deepEqual(d.ids(),['112']);assert.match(text(d.render()),/余额待核实 · HTTP 403 · 仅提醒/);
+  d.click('一键管理');assert(!d.button('删除异常 1'));assert(!d.button('停用异常 1'));
+  d.click('余额异常已停用 3');assert.deepEqual(d.ids(),['1','2','3']);assert(d.button('启用匹配 0').disabled);
+  d.click('清除筛选');d.search('余额 403');assert.deepEqual(d.ids(),['112']);
+  await policy().onCheckedChange(false);assert(!policy().checked);assert.deepEqual(sample.balanceProviders,['other']);
+  assert.equal(d.calls.length,0);assert.deepEqual(sample.keys,saved);
+  console.log('PASS: provider-only balance preference, advisory/disabled filters, no key writes or global changes');
+}
+async function switches(){
+  const a=mount(),baseline=structuredClone(a.db.keys);
+  const enabled=()=>a.db.keys.filter(k=>k.isEnabled).map(k=>Number(k.id)+1);
+  const choose=n=>a.find(x=>x.props['aria-label']==='仅启用此项 #'+n)?.props;
+  assert(choose(2).disabled);a.search('#8');assert(!choose(8).disabled);choose(8).onClick();
+  assert.match(text(a.render()),/仅启用 #8？.*已启用 225 → 1.*启用 1 把 · 停用 225 把.*筛选外停用 225/);
+  assert.doesNotMatch(JSON.stringify(a.render()),/HIDDEN-FIXTURE|tiny/);
+  const cancelled=a.button('确认仅启用').onClick;a.click('取消');await cancelled();assert.equal(a.calls.length,0);
+  choose(8).onClick();const confirm=a.button('确认仅启用').onClick;await Promise.all([confirm(),confirm()]);
+  assert.deepEqual(a.calls,[['only',1]]);assert.deepEqual(enabled(),[8]);assert.deepEqual(a.ids(),['7']);assert(choose(8).disabled);
+  a.search('#150');choose(150).onClick();await a.click('确认仅启用');assert.deepEqual(enabled(),[150]);
+  a.render(false);a.render();assert(a.button('恢复之前 225 把'));
+  a.click('恢复之前 225 把');await a.click('确认恢复');assert.deepEqual(a.db.keys,baseline);assert(!a.button('恢复之前 225 把'));
+  a.click('一键管理');a.search('#8, #90-92、#180');assert.equal(a.ids().length,5);a.click('停用匹配 4');
+  assert.match(text(a.render()),/仅修改当前筛选/);await a.click('确认停用');assert.equal(enabled().length,221);assert(!enabled().includes(91));
+  a.click('一键管理');a.click('启用匹配 5');await a.click('确认启用');assert.equal(enabled().length,226);
+  a.search('');a.click('一键管理');a.click('多选管理');
+  const mark=n=>a.find(x=>x.props['aria-label']==='选择密钥 #'+n).props.onChange();
+  mark(1);a.find(n=>n.props['aria-label']==='下一页').props.onClick();mark(45);
+  a.click('仅启用所选');assert.match(text(a.render()),/仅启用这 2 把.*#1、#45/);await a.click('确认仅启用');assert.deepEqual(enabled(),[1,45]);
+  a.click('清除筛选');a.click('一键管理');a.click('停用全部 2');assert.match(text(a.render()),/新请求可能无法发送/);
+  await a.click('确认全部停用');assert.equal(enabled().length,0);a.click('恢复之前 2 把');await a.click('确认恢复');assert.deepEqual(enabled(),[1,45]);
+  const b=mount();b.search('#19');b.click('仅启用');b.db.keys[222].isEnabled=false;await b.click('确认仅启用');
+  assert.match(text(b.render()),/本次未修改/);assert(b.db.keys[43].isEnabled);
+  b.click('仅启用');const stale=b.button('确认仅启用').onClick;b.render(true,'other');await stale();assert.equal(b.calls.length,1);
+  const c=mount();c.click('一键管理');c.click('多选管理');c.click('选本页');c.click('停用所选 27');await c.click('确认停用');
+  assert.equal(c.db.keys.filter(k=>k.isEnabled).length,198);assert.equal(c.calls.length,1);
+  console.log('PASS: direct solo, cancel, double-click, group recovery, scope totals, cross-page picks, filtered toggles, zero and stale guards');
+}
+if(require.main===module)(async()=>{await filters();await deletion();await history();await pause();await picked();await largeList();await picker();await switches();await providerNotices()})().catch(error=>{console.error('FAIL:',error.name,error.message,String(error.stack).split('\n').filter(s=>s.includes('verify-keys.cjs:')).join('\n'));process.exitCode=1});

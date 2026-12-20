@@ -34,7 +34,7 @@ ${slice(model,'updateApiKey(providerId, keyId, updates) {','\n\t/**')}
 ${slice(model,'deleteApiKey(providerId, keyId) {','\n\t/**')}
 })();\n`+slice(model,'function createLocalHealth(service, preferences) {','providerService.cherryHealth = createLocalHealth(')+'\nproviderService.cherryHealth=createLocalHealth(providerService,()=>require_Application.application.get("PreferenceService"));return providerService');
 const guards=slice(main,'function cherryDropHistory(','var AddProviderApiKeySchema =');
-const handlers=build({...fake,require_ModelService:{providerService:svc},UpdateApiKeySchema:{parse:x=>x}},guards+'\nreturn {'+slice(main,'"/providers/:providerId/api-keys": {','"/providers/:providerId/auth-config":')+slice(main,'"/providers/:providerId/api-keys/:keyId": {','"/providers/:id/order":')+'}');
+const handlers=build({...fake,require_ModelService:{providerService:svc},ListProviderApiKeysQuerySchema:{parse:x=>x},UpdateApiKeySchema:{parse:x=>x}},guards+'\nreturn {'+slice(main,'"/providers/:providerId/api-keys": {','"/providers/:providerId/auth-config":')+slice(main,'"/providers/:providerId/api-keys/:keyId": {','"/providers/:id/order":')+'}');
 const ipc=build({},guards+'\nreturn async function(key,value){'+slice(main,"if(key==='chat.retry.local_health_v2'&&value?.cherryHistory==='clear')",'\n\t\t});')+'}').bind(prefs);
 const use=build({import_react:{useCallback:fn=>fn},providerRefreshPaths:()=>[],useMutation:(method,path)=>({trigger:arg=>handlers[path][method](arg)})},slice(hook,'function useProviderMutations(providerId) {','function useProviderAuthConfig(providerId) {')+'return useProviderMutations;');
 const mutations=use('demo');
@@ -201,6 +201,74 @@ async function run(){
   service.fail(receipt('A'),'balance',429);const check=stamp(store[health].at(-1));
   await mutations.deleteApiKey('A',check);assert(!row.apiKeys.some(k=>k.id==='A'));assert.equal(store[health].length,1);assert.equal(store[health][0].p,'other');
   console.log('PASS: actual injected service methods, re-enable, label edit, recovery, stale confirmations, guarded delete, replace and exact history clear');
-  await verifySelection();await verifyBulk();
+  await verifySelection();await verifyBulk();await verifySwitches();await verifyBalancePreference();
+}
+async function verifyBalancePreference(){
+  const name='chat.retry.local_balance_notice_only_v1',notice='chat.retry.local_balance_notices_v1';
+  const set=(providerId,enabled)=>ipc(name,{cherryBalance:'set',providerId,enabled});
+  store[name]=[];store[notice]=[];store[health]=[];store[auto]=true;
+  const priorWrites=providerWrites;
+  assert((await Promise.all([set('demo',true),set('elsewhere',true)])).every(Boolean));
+  await set('elsewhere',false);await set('demo',true);assert.deepEqual(store[name],['demo']);
+  await assert.rejects(set('demo','false'));await assert.rejects(set('',true));assert.deepEqual(store[name],['demo']);
+  const old=receipt('9999');service.fail(receipt('9999'),'balance',403);service.success(old);
+  await new Promise(r=>setTimeout(r,210));
+  assert.deepEqual(store[health],[]);assert.equal(store[notice].length,1);assert.equal(store[notice][0].status,403);
+  assert.equal(providerWrites,priorWrites);assert.equal(store[auto],true);
+  assert(row.apiKeys.find(k=>k.id==='9999').isEnabled);assert.deepEqual(Object.keys(store[notice][0]).sort(),['at','k','p','status']);
+  service.success(receipt('9999'));await new Promise(r=>setTimeout(r,210));assert.deepEqual(store[notice],[]);
+  await set('demo',false);service.fail(receipt('9999'),'balance',403);
+  assert.equal(providerWrites,priorWrites+1);assert(!row.apiKeys.find(k=>k.id==='9999').isEnabled);
+  console.log('PASS: emitted preference IPC + service; independent provider changes, newer advisory vs older success, restore default');
+}
+async function verifySwitches(){
+  const route=handlers['/providers/:providerId/api-keys'];
+  const read=()=>route.GET({params:{providerId:'demo'},query:{}});
+  const send=async(action,ids,blocked=[],view)=>mutations.cherrySetEnabled({action,ids,blocked,stamp:(view??(await read()).cherrySwitch).stamp});
+  const reset=(n=1000)=>{
+    row.apiKeys=Array.from({length:n},(_,i)=>({id:String(i+1),key:'offline-opaque-'+i,label:'test label '+i,isEnabled:i!==4,custom:i}));
+    delete row.authConfig;store[health]=[];store['chat.retry.local_auth_notes_v1']=[];
+    svc.cherrySwitchUndo?.clear();providerWrites=transactions=0;
+  };
+  const enabled=()=>row.apiKeys.filter(k=>k.isEnabled).map(k=>k.id);
+  reset();const saved=structuredClone(row.apiKeys),pre=await read(),late=receipt('1000');
+  assert(!JSON.stringify(pre.cherrySwitch).includes('offline-opaque'));
+  assert.deepEqual(await send('only',['5']),{changed:true,up:1,down:999,enabled:1,skip:0});
+  assert.deepEqual([providerWrites,transactions],[1,1]);assert.deepEqual(enabled(),['5']);assert(!service.current(late));
+  assert.equal(svc.resolveApiKey('demo').apiKeySelection.id,'5');
+  const solo=receipt('5');assert.deepEqual(await send('only',['6'],[],pre.cherrySwitch),{changed:false});
+  assert(service.current(solo));assert.equal(providerWrites,1);
+  assert((await send('only',['150'])).changed);assert(!service.current(solo));
+  const snapshot=(await read()).cherrySwitch;
+  assert.equal(snapshot.restore.length,999);assert(!snapshot.restore.includes('5'));
+  assert(!JSON.stringify(svc.cherrySwitchUndo.get('demo')).includes('offline-opaque'));
+  assert.deepEqual(await send('restore',['5']),{changed:false});assert.deepEqual(enabled(),['150']);
+  assert((await send('restore',snapshot.restore)).changed);assert.deepEqual(row.apiKeys,saved);
+  assert.equal((await read()).cherrySwitch.restore,null);
+  reset(12);store[health]=[{p:'demo',k:'5',reason:'invalid',at:1},{p:'demo',k:'2',historical:true,reason:'balance',at:2},{p:'other',k:'3',reason:'blocked',at:3}];
+  assert(!(await send('only',['5'],['5'])).changed);assert.equal(providerWrites,0);
+  assert((await send('off',['1','2','3','4'],['5'])).changed);
+  const beforeOn=structuredClone(row.apiKeys),marked=structuredClone(store[health]);
+  assert.deepEqual(await send('on',['2','3','5'],['5']),{changed:true,up:2,down:0,enabled:9,skip:1});
+  assert.deepEqual(store[health],marked);assert(!enabled().includes('5'));assert.deepEqual(row.apiKeys.slice(5),beforeOn.slice(5));
+  assert((await send('only',['2','3'],['5'])).changed);assert.deepEqual(enabled(),['2','3']);
+  const afterSolo=(await read()).cherrySwitch;store[health].push({p:'demo',k:'9',at:5,reason:'invalid'});
+  assert(!(await send('restore',afterSolo.restore,['5'])).changed);
+  assert.equal((await send('restore',afterSolo.restore,['5','9'])).skip,1);assert(!enabled().includes('9'));
+  reset(4);assert.equal((await send('off',['1','2','3','4'])).enabled,0);
+  assert((await send('restore',(await read()).cherrySwitch.restore)).changed);assert.equal(enabled().length,4);
+  for(const edit of [a=>a[2].key='fixture-new',a=>a[2].label='edit',a=>a[0].isEnabled=false,a=>a.pop(),a=>a.reverse(),a=>a.push({...a[0],id:'more'})]){
+    reset(6);const view=(await read()).cherrySwitch;edit(row.apiKeys);const atCommit=structuredClone(row.apiKeys);
+    assert(!(await send('only',['3'],[],view)).changed);assert.equal(providerWrites,0);assert.deepEqual(row.apiKeys,atCommit);
+  }
+  reset(4);for(const ids of [[],['missing'],['1','1']])assert(!(await send('only',ids)).changed);
+  const view=(await read()).cherrySwitch;assert(!(await send('only',['2'],[],svc.cherrySwitchView('other',row.apiKeys))).changed);
+  managed=true;await assert.rejects(send('only',['2'],[],view));managed=false;
+  row.authConfig={type:'oauth'};await assert.rejects(send('only',['2'],[],view));delete row.authConfig;
+  await assert.rejects(send('other',['1']));assert.equal(providerWrites,0);
+  const original=structuredClone(row.apiKeys),rev=service.revision('demo');failDb=true;
+  await assert.rejects(send('only',['2']));failDb=false;assert.deepEqual(row.apiKeys,original);assert.equal(service.revision('demo'),rev);assert.equal((await read()).cherrySwitch.restore,null);
+  reset(10000);assert((await send('only',['9999'])).changed);assert.deepEqual(enabled(),['9999']);assert.equal(providerWrites,1);
+  console.log('PASS: 1,000 / 10,000 local switches in one write, solo from disabled, chained restore, flags, atomic stale rejection, rollback & isolation');
 }
 if(require.main===module)run().catch(e=>{console.error(e.name,e.message,e.stack.split('\n').filter(l=>l.includes('verify-batch.cjs:')).slice(0,3));process.exitCode=1});

@@ -10,9 +10,9 @@
 | --- | --- |
 | Official `Cherry Studio.exe` | `ebb109164c4bc2675e05c80667d31cabfb8cb15f6942910e30be9f8c5a3bbb39` |
 | Official `app.asar` | `743976864fbfd5abe28196dbcd7670aed1f8a7bbc38b25917c079bf245c7fe5a` |
-| Generated `Rules.json` | `e1b1e9ddcb72a2b225a7d002c927acf76044eb322238d0516e3279f98efe884a` |
-| Patched ASAR, 3.5.6 | `12b8aa76e8ffb5e6471fceac6370239a79dfb982bb4fea16e6d64e2f2f4f0c40` |
-| Distributed `CherryPlus.exe` | `1722f51dec9ff1a312446b9a7ac8e3ad6ccf775c963533d2bc4e9e79a9926363` |
+| Generated `Rules.json` | `6b8e244a3bb4fed2a10faa959c4a331689c947bb842f60f1b59fefb5b16fc48a` |
+| Patched ASAR, 3.5.7 | `80abf8e3848d68a13d3b7385553dfaf065073ddb62c192f32bd61db4f086f5d8` |
+| Distributed `CherryPlus.exe` | `a632defd7176e6c0893b1cd4490de7481ca8929a58747587da35a006f25c3892` |
 
 使用 SHA-256 检查文件完整性。此启动器未签名。 / Use SHA-256 to verify integrity. The launcher is unsigned.
 
@@ -27,7 +27,7 @@ $ErrorActionPreference = 'Stop'
 function Check-Exit { if ($LASTEXITCODE -ne 0) { throw "Check failed: $LASTEXITCODE" } }
 node .\build-rules.cjs
 Check-Exit
-if ((Get-FileHash .\Rules.json).Hash -ne 'e1b1e9ddcb72a2b225a7d002c927acf76044eb322238d0516e3279f98efe884a') { throw 'Rules mismatch' }
+if ((Get-FileHash .\Rules.json).Hash -ne '6b8e244a3bb4fed2a10faa959c4a331689c947bb842f60f1b59fefb5b16fc48a') { throw 'Rules mismatch' }
 $suites = @(
   'verify-quick-review','verify-check-panel','verify-check-scope','verify-auth-health',
   'verify-ui','verify-keys','verify-batch','verify-drawer351','verify-protocols',
@@ -41,6 +41,18 @@ bun .\self-test.mjs
 Check-Exit
 ```
 
+### 3.5.7 · 密钥管理专项检查 / Focused key management checks
+
+生成规则后可单独运行以下脚本。测试只用虚拟密钥和模拟响应，不需要连接服务商。 / After generating the rules, run these checks with synthetic keys and mocked responses. No provider connection is needed.
+
+| 脚本 / Script | 覆盖范围 / Coverage |
+| :--- | :--- |
+| `node verify-keys.cjs` · `node verify-drawer351.cjs` | 跨页选择、范围预览、单项独用与恢复 / Cross-page selection, scope preview, solo and restore |
+| `node verify-batch.cjs` | 事务回滚、状态冲突、10,000 项单次写入 / Rollback, stale state and a single write for 10,000 entries |
+| `node verify-auth-health.cjs` · `node verify-ui.cjs` · `node verify-refusal-card.cjs` | 余额提醒、服务商隔离与拒绝处理 / Balance alerts, provider isolation and refusals |
+
+### 其他验证与编译 / Additional checks and compilation
+
 针对回复顺序的检查：生成规则后运行 `node .\verify-reply-order.cjs`。脚本使用合成消息，先在原版逻辑中复现倒序，再验证流式输出、保存、恢复、历史回读和两套渲染路径，不需要用户会话数据库。
 
 For a focused order check, run `node .\verify-reply-order.cjs` after generating the rules. The test reproduces the inversion in stock code with synthetic messages, then checks streaming, persistence, recovery, history reads and both render paths. No user session database is required.
@@ -52,7 +64,7 @@ The following build **overwrites the EXE in the source directory**. Use a separa
 ```powershell
 .\build.ps1 -Test
 Check-Exit
-.\TestLauncher.exe 12b8aa76e8ffb5e6471fceac6370239a79dfb982bb4fea16e6d64e2f2f4f0c40
+.\TestLauncher.exe 80abf8e3848d68a13d3b7385553dfaf065073ddb62c192f32bd61db4f086f5d8
 Check-Exit
 ```
 
@@ -94,6 +106,7 @@ flowchart LR
 - `modules/atomic.cjs`, `preview-order.cjs`, `settings.cjs`: 草稿隔离、工具边界和状态显示 / draft isolation, tool safety and status.
 - `modules/reply-order.cjs`, `input-preview.cjs`: 智能体片段匹配、插话边界与旧回复显示顺序 / Agent part matching, input boundaries and read-only history ordering.
 - `modules/health.cjs`, `key-controls.cjs`, `key-batch.cjs`, `drawer.cjs`, `protocols.cjs`: 健康记录、密钥操作与端点管理 / health history, key actions and endpoints.
+- `modules/key-switch.cjs`, `key-switch-ui.cjs`, `key-toolbar.cjs`: 批量启停、范围确认、恢复与服务商余额提醒入口 / batch switches, scope review, restoration and per-provider balance controls.
 - `modules/check-layout.cjs`、`check-feedback.cjs`、`check-panel.cjs`、`check-scope.cjs` 负责模型检测窗口、单项反馈、结果筛选和范围确认 / model check dialog, single-check feedback, result filters and scope confirmation.
 - `modules/key-search.cjs`、`key-selection.cjs`、`key-issues.cjs`、`auth-evidence.cjs` 负责定位、选择和认证诊断 / search, selection and authentication diagnostics.
 - `tools/draw_assets.py` 生成原创封面和模拟动图，独立于构建流程 / original cover and synthetic animation, separate from the build.

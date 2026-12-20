@@ -269,7 +269,7 @@ function cherryDecision(err,body,codes,rows,p){
   return 'transient';
 }
 function cherryShouldRetry(result){return ['transport','transient','model','custom','capacity','shared-quota'].includes(result)}
-function cherryRulePreview(rows,p,status,text,codes){
+function cherryRulePreview(rows,p,status,text,codes,balanceProviders){
   const sample={statusCode:status,message:String(text||''),isRetryable:[408,409,429].includes(status)||status>=500};
   const body=cherryBaseFailure(sample);
   const d=cherryDecision(sample,body,cherryRetryCodes(codes)||[],rows,p);
@@ -280,6 +280,7 @@ function cherryRulePreview(rows,p,status,text,codes){
   if(d==='stop')return '停止 · 命中停止规则';
   if(body.facts.relay&&!reason)return '停止 · 网关路由拒绝，不认定本地密钥失效';
   if(d==='tool-route')return '当前账户不支持 Responses 工具调用 · 保留协议，按顺序尝试兼容的已启用 Key，不停用密钥';
+  if((cherryBalanceFallback(body.facts)||reason==='balance')&&p&&Array.isArray(balanceProviders)&&balanceProviders.includes(p))return '余额待核实 · 本服务商仅提醒，不标红、不自动停用；请求仍遵守服务商限制';
   if(cherryBalanceFallback(body.facts))return '余额/配额不足 · 标记此 Key，依次尝试同服务商其他启用 Key；自动停用开启时才停用';
   if(d==='shared-quota')return '共享额度或范围不明 · 等待至少 30 秒后自动重试，不标记密钥';
   if(cherryScopedRate(body.facts)&&cherryShouldRetry(d))return '共享限流 · 等待后重试当前密钥';

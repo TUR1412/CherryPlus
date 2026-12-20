@@ -24,7 +24,7 @@ function useCherrySelection({providerId,open,panel,tab,query,healthyOnly,filtere
   return {active,entries,valid,has,pageChecked,allChecked,changed:picked.size>entries.length,
     toggle:k=>update([k],!has(k)),page:()=>update(visibleKeys,!pageChecked),all:()=>update(filtered,!allChecked),clear:()=>setPicked(new Map())};
 }
-function CherryPickedTools({selection,matched,disabled,deletePicked,mode}){
+function CherryPickedTools({selection,switches,matched,disabled,deletePicked,mode}){
   const h=import_react.createElement, n=selection.entries.length;
   const small={fontSize:12,height:27,paddingInline:6,whiteSpace:'nowrap'};
   const button=(label,onClick,off=false)=>h('button',{type:'button',onClick,disabled:disabled||off,className:'rounded-md text-foreground hover:bg-accent disabled:opacity-50',style:small},label);
@@ -36,6 +36,7 @@ function CherryPickedTools({selection,matched,disabled,deletePicked,mode}){
     h('div',{style:{display:'flex',gap:3,flexWrap:'wrap'}},button(selection.pageChecked?'取消本页':'选本页',selection.page,!matched),
       matched>32?button(selection.allChecked?'取消全选':'全选筛选结果',selection.all,!matched):null,
       button('清空选择',selection.clear,!n&&!selection.changed)),
-    h('span',{className:'text-muted-foreground',style:{fontSize:11}},selection.changed?'已跳过变化项。请重新确认选择。':'可跨页勾选。更改搜索或筛选会清空选择。'));
+    h(CherrySwitchButtons,{switches,disabled,selection,filtering:true}),
+    h('span',{className:'text-muted-foreground',style:{fontSize:11}},selection.changed?'已跳过变化项。请重新确认选择。':'可跨页勾选。改变筛选会清空选择。仅启用会停用未选项。'));
 }
 module.exports={useCherrySelection,CherryPickedTools};

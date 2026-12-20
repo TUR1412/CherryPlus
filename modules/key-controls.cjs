@@ -56,14 +56,20 @@ function KeyHealthFlag({flag,entry,onClear,disabled=false}){
 }
 function cherryKeySelection(state,tab,query,editingId,healthyOnly=false){
   const needle=query.normalize('NFKC').trim().toLowerCase(),issues=[],pending=[],histories=[],filtered=[];
-  const words=needle.split(/[\s,，]+/).filter(Boolean);
+  const words=needle.split(/[\s,，、]+/).filter(Boolean);
+  const ranges=[],terms=[];
+  for(const word of words){
+    const m=/^#(\d{1,8})(?:[-~至]#?(\d{1,8}))?$/.exec(word);
+    if(m)ranges.push([Number(m[1]),Number(m[2]??m[1])]);else terms.push(word);
+  }
   const exact=[],more=[];
   for(const k of state.items){
     const row=state.index.byId.get(k.id),{history,issue}=row;
     if(k.id!==editingId){
-      if(tab==='off'?k.isEnabled:tab==='issues'?!issue:tab==='history'?!history:tab==='auth'?(!row.note&&(!issue||row.flag?.status!==401)):tab!=='all')continue;
+      if(tab==='on'?!k.isEnabled:tab==='off'?k.isEnabled:tab==='issues'?!issue:tab==='history'?!history:tab==='balance'?!row.balance:tab==='balance-off'?(k.isEnabled||!issue||row.flag?.reason!=='balance'):tab==='auth'?(!row.note&&(!issue||row.flag?.status!==401)):tab!=='all')continue;
       if(healthyOnly&&(!k.isEnabled||issue))continue;
-      if(!words.every(w=>cherryKeyMatches(row,w)))continue;
+      if(ranges.length&&!ranges.some(([a,b])=>row.ordinal>=a&&row.ordinal<=b))continue;
+      if(!terms.every(w=>cherryKeyMatches(row,w)))continue;
     }
     if(/^\d+$/.test(needle)&&row.ordinal===Number(needle))exact.push(k);else more.push(k);
     if(history)histories.push(k);
@@ -72,7 +78,7 @@ function cherryKeySelection(state,tab,query,editingId,healthyOnly=false){
   filtered.push(...exact,...more);
   return {filtered,needle,issues,pending,histories};
 }
-function useCherryKeyActions({providerId,open,state,rows,persist,cherryManageKeys,refetch,pending,histories,issues,matched,selection}){
+function useCherryKeyActions({providerId,open,state,rows,persist,cherryManageKeys,cherrySetEnabled,metadata,filtered,refetch,pending,histories,issues,matched,selection,afterSwitch}){
   const pref='chat.retry.local_health_v2';
   const live=import_react.useRef(null),ticket=import_react.useRef(null);
   const [review,setReview]=import_react.useState(null),[report,setReport]=import_react.useState('');
@@ -180,6 +186,49 @@ function useCherryKeyActions({providerId,open,state,rows,persist,cherryManageKey
       }finally{if(valid())setProgress('')}
     };
   }
+  function setBalanceNotice(enabled){
+    const session=live.current;
+    if(!session||session.providerId!==providerId||ticket.current||typeof enabled!=='boolean')return;
+    return persist(async()=>{
+      try{
+        const ok=await window.api.preference.set('chat.retry.local_balance_notice_only_v1',{cherryBalance:'set',providerId,enabled});
+        if(ok!==true)throw Error();
+        if(live.current===session)setReport(enabled?'本服务商余额不足仅提醒。已停用的密钥不会自动重开。':'本服务商余额不足已恢复跟随全局设置。');
+      }catch{if(live.current===session)setReport('余额提醒设置未确认，请重新打开核对。')}
+    });
+  }
+  const switches=cherrySwitchScope(state,filtered,selection,metadata,providerId);
+  switches.begin=(action,entry)=>{
+    const session=live.current;
+    if(!session||session.providerId!==providerId||ticket.current)return;
+    const spec=switches.preview(action,entry);
+    if(!spec){setReport('未更改。请检查当前异常、选择范围和启用状态。');return}
+    const {summary:next,request}=spec;
+    const valid=()=>session===live.current&&ticket.current?.next===next;
+    const run=async()=>{
+      if(!valid())return;
+      setProgress('正在保存启用状态…');
+      try{
+        const result=await cherrySetEnabled(request);
+        if(!valid())return;
+        if(result?.changed===false){
+          selection.clear();setReport('列表或异常状态已变化，本次未修改。请重新确认。');return;
+        }
+        if(result?.changed!==true||result.enabled!==next.after||result.up!==next.up||result.down!==next.down||result.skip!==next.skip)throw Error();
+        selection.clear();afterSwitch(action);
+        setReport((action==='restore'?'已恢复 · ':action==='only'?'仅启用 '+next.ordinals+' · ':'')+
+          '现启用 '+next.after+' / '+next.total+' 把'+(next.skip?' · 跳过异常 '+next.skip+' 把':''));
+      }catch{
+        if(valid())setReport('无法确认保存结果，请刷新核对，不要重复操作。');
+      }finally{
+        if(valid()){
+          setProgress('');
+          try{await refetch?.()}catch{if(valid())setReport('列表刷新失败，请重新打开核对启用状态。')}
+        }
+      }
+    };
+    ticket.current={next,run};setReport('');setReview(next);
+  };
   function prepare(kind,entries,run){
     if(ticket.current||!entries.length||live.current?.providerId!==providerId)return;
     const next={kind,count:entries.length,off:entries.filter(k=>!k.isEnabled).length,multi:matched>32,
@@ -199,11 +248,11 @@ function useCherryKeyActions({providerId,open,state,rows,persist,cherryManageKey
       finally{cancelReview()}
     });
   }
-  return {review,report,progress,cancelReview,confirmReview,resetNotice:()=>setReport(''),
+  return {review,report,progress,switches,setBalanceNotice,cancelReview,confirmReview,resetNotice:()=>setReport(''),
     pause:()=>!ticket.current&&persist(()=>locked(batch(pending,'pause'))),
     deleteIssues:()=>prepare('delete',issues,batch(issues,'delete')),
     deletePicked:()=>prepare('picked',selection.entries,batch(selection.entries,'picked')),
     clearHistory:entry=>!ticket.current&&persist(()=>locked(clear([entry]))),
     clearAllHistory:()=>prepare('clear',histories,clear(histories))};
 }
-module.exports={keyOverview,KeyHealthLink,KeyHealthFlag,...require('./key-toolbar.cjs'),...require('./key-picker.cjs'),...require('./key-selection.cjs'),...require('./key-search.cjs'),cherryKeySelection,useCherryKeyActions};
+module.exports={keyOverview,KeyHealthLink,KeyHealthFlag,...require('./key-switch-ui.cjs'),...require('./key-toolbar.cjs'),...require('./key-picker.cjs'),...require('./key-selection.cjs'),...require('./key-search.cjs'),cherryKeySelection,useCherryKeyActions};

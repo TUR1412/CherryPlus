@@ -4,7 +4,7 @@ const {get}=require('./verify-emitted.cjs');
 const {createLocalHealth}=require('./modules/health.cjs');
 const service=get('main'),runtime=get('streamManager');
 function take(s,a,b){const i=s.indexOf(a),j=s.indexOf(b,i+1);assert(i>=0&&j>i,a);return s.slice(i,j)}
-const api=new Function('ai',take(runtime,'function getTerminalModelError(error) {','// src/main/ai/utils/serializeError.ts')+take(runtime,'function cherryRetryCodes(raw) {','function rememberFallback(resolve) {')+'return {cherryObserveAuth,cherryBaseFailure,cherryPool401,cherryDecision};')({RetryError:{isInstance:e=>e?.name==='AI_RetryError'}});
+const api=new Function('ai',take(runtime,'function getTerminalModelError(error) {','// src/main/ai/utils/serializeError.ts')+take(runtime,'function cherryRetryCodes(raw) {','function rememberFallback(resolve) {')+'return {cherryObserveAuth,cherryBaseFailure,cherryPool401,cherryDecision,cherryKeyVerdict};')({RetryError:{isInstance:e=>e?.name==='AI_RetryError'},APICallError:{isInstance:e=>e?.name==='AI_APICallError'}});
 const invoke=take(service,'if(request.cherryChecking===true','\n  return this.withRuntimeActivity("ai:generate-text"');
 assert(service.includes('cherryChecking:true, requestOptions:{...probeRequest.requestOptions,maxRetries:0}'));
 const check=new Function('require_ModelService','require_streamManager',`return async function(request,credentialReceipt,agent,signal){const messages=[],mode='generate',model={},onTextDelta=undefined;${invoke}}`);
@@ -19,7 +19,43 @@ function fixture(pausing=true){
   return {writes,prefs,health,fail,bind,providerService};
 }
 const exact={statusCode:401,message:'',name:'AI_APICallError',responseBody:JSON.stringify({code:'USER_INACTIVE',message:'User account is not active'})};
+async function checkBalanceNotices(){
+  const mode='chat.retry.local_balance_notice_only_v1',notices='chat.retry.local_balance_notices_v1';
+  const response={code:'INSUFFICIENT_BALANCE',message:'Insufficient account balance',error:{code:'INSUFFICIENT_BALANCE',message:'Insufficient account balance',type:'insufficient_quota'}};
+  const mock={name:'AI_APICallError',statusCode:403,message:response.message,data:response};
+  const tick=()=>new Promise(r=>setTimeout(r,210));
+  const rule=e=>api.cherryKeyVerdict(api.cherryBaseFailure(e));
+  const f=fixture();f.prefs[mode]=['demo'];f.prefs[notices]=[];
+  for(const e of [mock,{...mock,data:undefined,message:'API error (403): '+JSON.stringify(response)}]){
+    assert.equal(rule(e),'balance');
+    assert.equal(api.cherryDecision(e,api.cherryBaseFailure(e),[],[],'demo'),'terminal');
+    f.health.fail(f.bind(),rule(e),e.statusCode);
+  }
+  const other={id:'a',attribution:'matched'};f.health.bind('other',other);f.health.fail(other,rule(mock),403);
+  await tick();assert.deepEqual(f.writes,[['other','a',{isEnabled:false}]]);
+  assert.equal(f.prefs[records].length,1);assert.equal(f.prefs[records][0].p,'other');
+  assert.equal(f.prefs[notices].length,1);const r=f.prefs[notices][0];assert.equal(r.p,'demo');assert.equal(r.status,403);
+  assert.deepEqual(Object.keys(r).sort(),['at','k','p','status']);
+  const plain={statusCode:403,message:'Forbidden'};
+  for(const err of [plain,{...plain,message:'Permission denied'},{...plain,message:'content_policy_violation'},
+    {...plain,message:'account_banned'},{...mock,data:{...response,scope:'project'}},{statusCode:429,message:'Too many requests'}])assert.notEqual(rule(err),'balance');
+  for(const err of [plain,{...plain,message:'Permission denied'},{...plain,message:'content_policy_violation'}]){
+    assert(['policy','stop','terminal'].includes(api.cherryDecision(err,api.cherryBaseFailure(err),[],[],'demo')));
+  }
+  const stale=f.bind();f.health.success(f.bind());f.health.fail(stale,'balance',403);
+  const queued=f.bind('b');f.health.fail(queued,'balance',402);f.health.clear('demo','b');await tick();assert.deepEqual(f.prefs[notices],[]);
+  const locked=fixture();locked.prefs[mode]=['demo'];locked.prefs[notices]=[];
+  locked.health.fail(locked.bind(),'balance',403);await locked.fail(exact,locked.bind());
+  assert.equal(locked.prefs[records][0].reason,'inactive');assert.equal(locked.writes.length,1);
+  const bad=fixture();bad.prefs[mode]=['demo'];
+  bad.health.fail(bad.bind(),'invalid',401);bad.health.fail(bad.bind(),'balance',403);bad.health.fail(bad.bind(),'invalid',401);
+  assert(!bad.writes.length);bad.health.fail(bad.bind(),'invalid',401);assert.equal(bad.writes.length,1);
+  const unchanged=fixture(false);unchanged.prefs[mode]=[];unchanged.health.fail(unchanged.bind(),'balance',403);assert.equal(unchanged.prefs[records][0].reason,'balance');assert(!unchanged.writes.length);
+  await tick();assert.deepEqual(locked.prefs[notices],[]);
+  console.log('PASS: 403 balance response and wrapped JSON, same ID across providers, notice expiry, no false positives, auth and policy stops retained');
+}
 (async()=>{
+  await checkBalanceNotices();
   const fx=fixture(),r=fx.bind();await fx.fail(exact,r);await fx.fail(exact,r);
   assert.deepEqual(fx.writes,[['demo','a',{isEnabled:false}]]);assert.equal(fx.prefs[records].length,1);
   const record=fx.prefs[records][0];assert.equal(record.code,'USER_INACTIVE');assert.equal(record.source,'check');assert.equal(record.action,'paused');assert.equal(record.detail,'not-active');

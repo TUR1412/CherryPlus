@@ -2,6 +2,40 @@
 
 [简体中文](README.md) · [English](README.en.md) · [Build & verification](BUILD.md)
 
+## 3.5.7 — Windows x64 · Cherry Studio 2.2.8
+
+### 🔑 临时只用一把，切完还能换回来
+
+已启用 200 把密钥，今天只想用第 12 把？搜索 `#12` → 点 **仅启用** → 确认 **200 → 1**。不用逐个关，也不会删除密钥。
+
+- **批量启停**　新增「已启用」筛选。进入「一键管理 → 多选管理」可跨页勾选。输入 `#12-15,#27` 也能直接筛出这 5 把。
+- **看清范围**　「启用匹配」不动其他密钥；「仅启用匹配」会停用当前服务商的其余密钥，包含筛选外的项目。确认前显示启停数量，全部停用时额外警告。
+- **切回原组合**　连续使用「仅启用」仍可回到第一次切换前的组合。开关状态会保存，恢复入口仅在重启前有效；手动改动列表可能使其失效。恢复时跳过当前红标项。
+
+### 🔔 一家服务商误报，不必关掉全局保护
+
+- **按服务商设置**　在「API 密钥管理」打开 **余额不足仅提醒**。此项默认关闭，单独保存。新的余额不足报告归入「余额待核实」，不标红、不自动停用，也不纳入异常批处理。后续正常请求成功后清除对应提醒。
+- **核对旧记录**　切换策略不会清除旧红标或重开密钥。点「余额异常已停用」可查看相关条目，核对账单后再决定是否手动启用。权限拒绝、封禁和硬性计费限制仍按原规则处理。
+- **保存保护**　支持最多 10,000 把的服务商列表，一次事务完成批量启停。确认期间若列表或红标范围发生变化，整次取消，不会只改一半。
+
+---
+
+### 🔑 Use one key now, then switch back
+
+With 200 keys enabled, search for `#12` → click **仅启用** (Use only this key) → confirm **200 → 1**. No individual toggles, no deletions.
+
+- **Batch controls.** Filter by enabled status or select across pages under **一键管理 → 多选管理**. Search for `#12-15,#27` to match five keys at once.
+- **Scope preview.** **Enable matches** leaves other keys alone. **Enable only matches** disables all other keys for this provider, including hidden rows. Review the counts before saving. Disabling the last key triggers an extra warning.
+- **Restore the previous set.** Consecutive exclusive switches retain the original set. Enabled states persist, but the restore point expires on restart and manual edits can invalidate it. Restore skips currently flagged keys.
+
+### 🔔 Balance alerts for one provider, global protection for the rest
+
+- **Per-provider setting.** Turn on **余额不足仅提醒** (Balance alerts only) in API key management. This setting is off by default and saved per provider. New balance reports appear under **余额待核实** without flagging or disabling keys or adding them to bulk fault actions. A later successful request clears the notice.
+- **Review older flags.** Changing the setting leaves existing flags and disabled keys untouched. Open **余额异常已停用** to review them against your bill before re-enabling any keys. Permission denials, bans and hard billing limits still apply.
+- **Atomic updates.** Switch up to 10,000 keys in one transaction. If the list or active fault flags change before confirmation, the whole update is cancelled.
+
+[下载 / Download](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.5.7/CherryPlus.exe) · [SHA-256](https://github.com/TUR1412/CherryPlus/blob/v3.5.7/SHA256SUMS) · [源码 / Source](https://github.com/TUR1412/CherryPlus/tree/v3.5.7) · [对比 / Compare](https://github.com/TUR1412/CherryPlus/compare/v3.5.6...v3.5.7)
+
 ## 3.5.6 — Windows x64 · Cherry Studio 2.2.8
 
 ### 修复智能体回复完成后的段落倒序

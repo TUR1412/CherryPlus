@@ -7,6 +7,7 @@ using System.Text;
 // Only the interactive external launcher constructs this transaction. The paths are never CLI inputs.
 internal sealed class LauncherInstall : IDisposable
 {
+    private const string Released356 = "1722f51dec9ff1a312446b9a7ac8e3ad6ccf775c963533d2bc4e9e79a9926363";
     private const string Released355 = "f2deeec31006eed35dd41657b03494bae416c8579dfbdf85c606f83430b96d39";
     private const string Released354 = "a06815aea20a685d7cea9049b63c943abc065c07230620223b1ab52cc44bdcb8";
     private const string Released353 = "af07615114e656bcdd6357dc97f8c6a570f0286f52b9c84ab1ede144554651a9";
@@ -59,7 +60,7 @@ internal sealed class LauncherInstall : IDisposable
         installedHash = PatchEngine.HashFile(source);
         previousHash = Existing(destination);
         // A similar file name, icon or version string is not proof of ownership.
-        Require(previousHash == null || previousHash == installedHash || previousHash == Released355 || previousHash == Released354 || previousHash == Released353 || previousHash == Released352 || previousHash == Released351 || previousHash == Released350 || previousHash == Preview350B || previousHash == Preview350A || previousHash == Old349 || previousHash == Old348 || previousHash == Old347 || previousHash == Old346 || previousHash == Old345 || previousHash == Old3);
+        Require(previousHash == null || previousHash == installedHash || previousHash == Released356 || previousHash == Released355 || previousHash == Released354 || previousHash == Released353 || previousHash == Released352 || previousHash == Released351 || previousHash == Released350 || previousHash == Preview350B || previousHash == Preview350A || previousHash == Old349 || previousHash == Old348 || previousHash == Old347 || previousHash == Old346 || previousHash == Old345 || previousHash == Old3);
         if (previousHash != null && previousHash != installedHash) {
             string legacy = Path.Combine(root, "legacy");
             PatchEngine.CheckPath(legacy, true);

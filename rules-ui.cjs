@@ -5,6 +5,7 @@ function CherryRules({language}) {
   const {createElement:h,useState,useRef,useId}=import_react;
   const [stored,write]=usePreference('chat.retry.local_text_rules_v3');
   const [codes]=usePreference('chat.retry.local_codes_v1');
+  const [balanceProviders]=usePreference('chat.retry.local_balance_notice_only_v1');
   const [open,setOpen]=useState(false);
   const {providers,isLoading,error}=useProviders(undefined,{enabled:open});
   const [draft,setDraft]=useState(null);
@@ -71,7 +72,7 @@ function CherryRules({language}) {
     if(sample){
       if(!/^[45]\d\d$/.test(code)||!text)result='请填入实际状态码和错误文字。';
       else if(privateText(text))result='检测到疑似密钥，请先脱敏。';
-      else result=cherryRulePreview(rows,sample.p,Number(code),text,codes);
+      else result=cherryRulePreview(rows,sample.p,Number(code),text,codes,balanceProviders);
     }
     return h('div',{style:{display:'grid',gap:8}},
       h('div',{style:wrap},

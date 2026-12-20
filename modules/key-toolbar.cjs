@@ -1,11 +1,11 @@
 'use strict';
 // Standalone functions serialized into both the test and installed drawer.
-function KeyHealthTools({state,tab,select,query,search,panel,notice,mode,locate,resetFilters,disabled:busy,automatic,setAuto,
-  pending,histories,issues,pause,deleteIssues,selection,deletePicked,clearAllHistory,review,cancelReview,confirmReview,report,progress,matched,healthyOnly,filterHealthy}){
+function KeyHealthTools({state,tab,select,query,search,panel,notice,mode,locate,resetFilters,disabled:busy,automatic,setAuto,balanceOnly,setBalanceNotice,
+  pending,histories,issues,pause,deleteIssues,selection,switches,deletePicked,clearAllHistory,review,cancelReview,confirmReview,report,progress,matched,healthyOnly,filterHealthy}){
   const h=import_react.createElement, disabled=busy||!!review||!!progress,picked=review?.kind==='picked',remove=picked||review?.kind==='delete';
   const red='var(--destructive, #dc2626)',amber='var(--warning-subtle-foreground, #a16207)';
   const muted='text-muted-foreground', issueCount=state.bad.length-state.history.length;
-  const tabs=[['all','全部',state.items.length],['issues','异常',issueCount],['history','历史',state.history.length],['off','已停用',state.items.length-state.enabled]];
+  const tabs=[['all','全部',state.items.length],['on','已启用',state.enabled],['off','已停用',state.items.length-state.enabled],['issues','异常',issueCount],['history','历史',state.history.length]];
   const row={display:'flex',alignItems:'center',gap:6,flexWrap:'wrap',minWidth:0};
   const button={height:30,fontSize:12,paddingInline:6,minWidth:0,gap:3};
   const icon=(tag,size=14)=>h(tag,{size,'aria-hidden':true,style:{flexShrink:0}});
@@ -18,18 +18,26 @@ function KeyHealthTools({state,tab,select,query,search,panel,notice,mode,locate,
       h('div',{style:row},
         h(Button,{type:'button',size:'sm',variant:'outline',disabled:disabled||selection.active,style:button,onClick:()=>mode('import')},icon(Plus),'一键导入'),
         h(Button,{type:'button',size:'sm',variant:manage?'secondary':'outline',disabled,style:button,'aria-expanded':manage,onClick:()=>mode(manage?'':'manage')},'一键管理',icon(manage?ChevronDown:ChevronRight,13))),
-      h('div',{style:{...row,gap:3,marginLeft:'auto'}},h('span',{className:muted},'自动停用'),
+      h('div',{style:{...row,gap:3,marginLeft:'auto'}},h('span',{className:muted},'全局自动停用'),
         h(HelpTooltip,{content:'明确的账户未启用、暂停或封禁会标红，并按此开关停用对应密钥。普通 401 仅待核实，凭证无效需 1 小时内 3 次独立失败。不会自动测活。'}),
         h(Switch,{size:'xs',checked:automatic===true,'aria-label':'自动停用故障密钥',disabled,onCheckedChange:v=>void setAuto(v).catch(()=>toast.error('设置未保存'))}))),
-    h('div',{'aria-label':'密钥筛选',role:'group',className:'rounded-lg bg-muted/50',style:{...row,padding:3,gap:2}},
+    !review&&!progress?h('div',{role:'group','aria-label':'当前服务商的余额策略',style:{...row,justifyContent:'space-between',gap:4,padding:'6px 8px'},className:'rounded-md border border-border'},
+      h('div',{style:{...row,gap:4}},h('span',{style:{fontWeight:550}},'余额不足仅提醒'),
+        h(HelpTooltip,{content:'只对当前服务商生效。开启后，新的余额不足提示不再标红或自动停用，不加入异常批处理。原有停用状态不变，认证、权限和计费限制仍按原规则处理。'})),
+      h('div',{style:{...row,gap:5}},h('span',{className:muted,style:{fontSize:11}},'仅此服务商'),
+        h(Switch,{size:'xs',checked:balanceOnly,'aria-label':'仅此服务商余额不足只提醒',disabled:disabled||selection.active,onCheckedChange:setBalanceNotice})),
+      (state.index.balances.size||tab==='balance'||state.index.balanceOff||tab==='balance-off')?h('div',{style:{...row,flex:'1 0 100%',gap:4}},
+        state.index.balances.size||tab==='balance'?h('button',{type:'button',disabled,'aria-pressed':tab==='balance',className:'rounded-md hover:bg-accent',style:{...compact,background:tab==='balance'?'var(--accent)':'var(--muted)'},onClick:()=>{resetFilters();select(tab==='balance'?'all':'balance')}},'余额待核实 '+state.index.balances.size):null,
+        state.index.balanceOff||tab==='balance-off'?h('button',{type:'button',disabled,'aria-pressed':tab==='balance-off',title:'查看余额异常且已停用的密钥；核实后可手动开启单项开关',className:'rounded-md hover:bg-accent',style:{...compact,background:tab==='balance-off'?'var(--accent)':'var(--muted)'},onClick:()=>{resetFilters();select(tab==='balance-off'?'all':'balance-off')}},'余额异常已停用 '+state.index.balanceOff):null):null):null,
+    h('div',{'aria-label':'密钥筛选',role:'group',className:'rounded-lg bg-muted/50',style:{...row,padding:3,gap:2,display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))'}},
       tabs.map(([id,title,n])=>h('button',{type:'button',key:id,'aria-pressed':id===tab,onClick:()=>select(id),disabled,
-        className:'rounded-md hover:bg-accent text-muted-foreground disabled:opacity-60',style:{...row,justifyContent:'center',gap:4,flex:'1 0 auto',padding:'4px',fontSize:12,whiteSpace:'nowrap',cursor:disabled?'default':'pointer',
+        className:'rounded-md hover:bg-accent text-muted-foreground disabled:opacity-60',style:{...row,flexDirection:'column',justifyContent:'center',gap:0,padding:'3px 1px',fontSize:12,whiteSpace:'nowrap',cursor:disabled?'default':'pointer',
           background:id===tab?'var(--background)':undefined,boxShadow:id===tab?'0 1px 3px #00000015':undefined,fontWeight:id===tab?600:400,color:id===tab?'var(--foreground)':undefined}},
         title+' ',h('span',{style:{fontSize:11,fontWeight:600,color:id==='issues'&&n?red:id==='history'&&n?amber:'inherit'}},n)))),
     h('div',{style:{position:'relative',minWidth:0}},
       h(Search,{size:14,className:muted,style:{position:'absolute',top:9,left:10,pointerEvents:'none',zIndex:1}}),
       h(Input,{type:'search',value:query,disabled,autoComplete:'off',spellCheck:false,maxLength:64,style:{height:32,paddingLeft:31,fontSize:12,width:'100%'},
-        placeholder:'备注、尾号、#序号、@池位或错误码','aria-label':'搜索密钥、编号或故障原因',onChange:e=>search(e.target.value),
+        placeholder:'备注、尾号、#5、#10-20 或 @池位','aria-label':'搜索密钥、编号或故障原因',onChange:e=>search(e.target.value),
         onKeyDown:e=>{if(e.key==='Escape'&&query&&!e.nativeEvent?.isComposing){e.preventDefault();e.stopPropagation();search('')}}})),
     !review&&!progress?h('div',{style:{...row,gap:4}},
       h('div',{style:{flex:'1 1 auto'}},h(CherryRouteSummary,{state,disabled,healthyOnly,filterHealthy,locate,selection})),
@@ -37,8 +45,12 @@ function KeyHealthTools({state,tab,select,query,search,panel,notice,mode,locate,
     filtering&&!review&&!progress?h('div',{style:{...row,justifyContent:'space-between',fontSize:11},className:muted},
       h('span',{'aria-live':'polite'},'匹配 '+matched+' / '+state.items.length+' 把'+(matched===0?' · 可清除筛选重新查找':'')),
       h('button',{type:'button',disabled,onClick:resetFilters,style:compact,className:'text-foreground hover:bg-accent'},'清除筛选')):null,
+    !disabled&&!selection.active&&switches.restoreCount!=null?h('div',{style:{...row,justifyContent:'space-between',padding:'5px 8px',fontSize:11},className:'rounded-md bg-muted/50'},
+      h('span',{className:muted},'重启前可恢复'+(switches.restoreSkipped?' · 跳过异常 '+switches.restoreSkipped+' 把':'')),
+      h('button',{type:'button',title:'这里恢复的是上次批量操作前的组合，手动改动列表后失效。',onClick:()=>switches.begin('restore'),className:'rounded-md text-foreground hover:bg-accent',style:{fontSize:12,padding:'2px 3px',fontWeight:550,textDecoration:'underline',textUnderlineOffset:3}},switches.restoreCount?'恢复之前 '+switches.restoreCount+' 把':'恢复为全部停用')):null,
     progress?h('div',{role:'status',className:'rounded-lg bg-muted/50 text-muted-foreground',style:{...row,padding:'9px 10px'}},
       h('span',{'aria-hidden':true,className:'animate-spin rounded-full',style:{width:12,height:12,border:'2px solid currentColor',borderRightColor:'transparent'}}),progress)
+      :review?.kind==='switch'?h(CherrySwitchReview,{review,cancel:cancelReview,confirm:confirmReview,busy})
       :review?h('div',{role:'group','aria-label':picked?'确认删除所选密钥':remove?'确认删除异常密钥':'确认清除历史',className:'rounded-lg border border-border',
         style:{display:'grid',gap:7,padding:'10px 11px',borderColor:remove?'color-mix(in srgb, '+red+' 28%, transparent)':undefined,background:remove?'color-mix(in srgb, '+red+' 4%, transparent)':undefined}},
         h('div',{role:'alert'},h('strong',{style:{display:'block',color:remove?red:undefined,marginBottom:3}},picked?'永久删除所选 '+review.count+' 把密钥？':remove?'永久删除 '+review.count+' 把异常密钥？':'清除 '+review.count+' 条历史记录？'),
@@ -48,11 +60,13 @@ function KeyHealthTools({state,tab,select,query,search,panel,notice,mode,locate,
         h('div',{style:{...row,justifyContent:'flex-end'}},
           h(Button,{type:'button',size:'sm',style:button,variant:'outline',disabled:busy,onClick:cancelReview},'取消'),
           h(Button,{type:'button',size:'sm',style:button,variant:remove?'destructive':'default',disabled:busy,onClick:confirmReview},remove?'确认删除 '+review.count+' 把':'确认清除历史')))
-      :selection.active?h(CherryPickedTools,{selection,matched,disabled,deletePicked,mode}):manage?h('div',{className:'rounded-lg border border-border bg-muted/30',style:{display:'grid',gap:7,padding:'8px 10px'}},
+      :selection.active?h(CherryPickedTools,{selection,switches,matched,disabled,deletePicked,mode}):manage?h('div',{className:'rounded-lg border border-border bg-muted/30',style:{display:'grid',gap:7,padding:'8px 10px'}},
         h('div',{className:muted,style:{...row,justifyContent:'space-between'}},
-          h('span',null,'筛选 '+matched+' 把'+(matched>32?' · 跨页':'')),
-          h(Button,{size:'sm',variant:'outline',type:'button',disabled:disabled||!matched,onClick:()=>mode('pick'),style:button},'多选删除'),
-          !!issues.length&&h('strong',{style:{color:red,fontWeight:500}},'异常 '+issues.length+' · 已停用 '+(issues.length-pending.length))),
+          h('span',null,(filtering?'匹配 ':'共 ')+matched+' 把'+(matched>32?' · 含所有分页':'')),
+          h(Button,{size:'sm',variant:'outline',type:'button',disabled:disabled||!matched,onClick:()=>mode('pick'),style:button},'多选管理')),
+        h(CherrySwitchButtons,{switches,disabled,selection,filtering}),
+        !switches.ready&&state.items.length?h('span',{className:muted},state.items.length>10000?'列表超过 10,000 把，批量启停不可用。':'暂时无法核对列表，请重新打开。'):null,
+        !!issues.length&&h('span',{className:muted,style:{fontSize:11}},'异常 '+issues.length+' 把 · 批量启用时跳过红标'),
         (issues.length||histories.length)?h('div',{style:{...row,gap:4}},
           pending.length?h(Button,{size:'sm',variant:'outline',type:'button',disabled,onClick:pause,title:'停用'+total+'中仍启用的异常密钥',style:button},'停用异常 '+pending.length):null,
           histories.length?h(Button,{size:'sm',variant:'outline',type:'button',disabled,onClick:clearAllHistory,title:'只清除历史标记，不删除密钥',style:button},'清除历史 '+histories.length):null,

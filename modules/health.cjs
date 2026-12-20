@@ -6,6 +6,39 @@ function createLocalHealth(service, preferences) {
   const notesName='chat.retry.local_auth_notes_v1', marksName='chat.retry.local_start_marks_v1';
   const confirmed=new Set(['inactive','banned','suspended']);
   const pendingNotes=new Map();let noteTimer;
+  const balanceMode='chat.retry.local_balance_notice_only_v1',balanceNotes='chat.retry.local_balance_notices_v1';
+  // An advisory is not an auth failure or a flag. Do not let an old success
+  // clear a newer report, or let an unconfirmed balance erase a stronger fault.
+  const balanceOrder=new Map(),balanceQueue=new Map();let balanceTimer;
+  function flushBalance(){
+    balanceTimer=undefined;
+    const queue=new Map(balanceQueue);balanceQueue.clear();
+    try{
+      const old=preferences().get(balanceNotes)??[];
+      if(!Array.isArray(old))return;
+      const keep=old.filter(x=>x&&!queue.has(ref(x.p,x.k)));
+      let dirty=keep.length!==old.length;
+      for(const row of queue.values())if(row){keep.push(row);dirty=true}
+      if(dirty)preferences().set(balanceNotes,keep.slice(-2048))?.catch(()=>{});
+    }catch{}
+  }
+  function scheduleBalance(){if(!balanceTimer)balanceTimer=setTimeout(flushBalance,175)}
+  function dismissBalance(p,k,order=Infinity){
+    const tag=ref(p,k);
+    if((balanceOrder.get(tag)??0)>order)return;
+    try{
+      if(!balanceQueue.has(tag)&&!balanceOrder.has(tag)&&!preferences().get(balanceNotes)?.some?.(x=>x?.p===p&&x.k===k))return;
+      balanceOrder.delete(tag);balanceQueue.set(tag,null);scheduleBalance();
+    }catch{}
+  }
+  function adviseBalance(r,status){
+    const {p,k,tag,order}=r;
+    if((balanceOrder.get(tag)??0)>order)return;
+    if(rows().some(x=>x?.p===p&&x.k===k&&x.historical!==true))return;
+    if(balanceOrder.size>=2048&&!balanceOrder.has(tag))balanceOrder.delete(balanceOrder.keys().next().value);
+    balanceOrder.set(tag,order);
+    balanceQueue.set(tag,{p,k,status:[402,403,429].includes(status)?status:0,at:Date.now()});scheduleBalance();
+  }
   function updateNotes(){
     noteTimer=undefined;
     try{
@@ -57,7 +90,16 @@ function createLocalHealth(service, preferences) {
   function clear(p,k,keep=false,bulk=false) {
     if(!bulk)changed(p);
     if(!bulk&&!keep)forgetMarks(p,k==null?null:new Set([k]));
-    if(!bulk&&k!=null)note(p,k,null);
+    if(!bulk&&k!=null){note(p,k,null);dismissBalance(p,k)}
+    if(!bulk&&k==null){
+      service.cherrySwitchUndo?.delete(p);
+      try{
+        const old=preferences().get(balanceNotes);
+        for(const x of Array.isArray(old)?old:[])if(x?.p===p){balanceOrder.delete(ref(p,x.k));balanceQueue.set(ref(p,x.k),null)}
+        for(const [tag,row] of balanceQueue)if(row?.p===p){balanceOrder.delete(tag);balanceQueue.set(tag,null)}
+        if(balanceQueue.size)scheduleBalance();
+      }catch{}
+    }
     epochs.set(ref(p,k??null),{});
     if(k!=null){if(!keep)deadlines.delete(ref(p,k));pending.delete(ref(p,k));lastSuccess.delete(ref(p,k));lastFailure.delete(ref(p,k))}
     else for(const tag of new Set([...pending.keys(),...lastSuccess.keys(),...lastFailure.keys()]))if(JSON.parse(tag)[0]===p){pending.delete(tag);lastSuccess.delete(tag);lastFailure.delete(tag)}
@@ -102,6 +144,12 @@ function createLocalHealth(service, preferences) {
       }catch{return}
     }
     r.seen=true;
+    if(reason==='balance'){
+      let mode;
+      try{mode=preferences().get(balanceMode)}catch{return}
+      if(mode!=null&&!Array.isArray(mode))return;
+      if(mode?.includes(p)){adviseBalance(r,status);return}
+    }
     if(reason==='invalid'){
       const now=Date.now(), recent=(pending.get(tag)||[]).filter(x=>now-x.at<3600000);
       recent.push({order:r.order,at:now});
@@ -109,6 +157,7 @@ function createLocalHealth(service, preferences) {
     }
     pending.delete(tag);
     lastFailure.set(tag,Math.max(lastFailure.get(tag)||0,r.order));
+    dismissBalance(p,k);
     try {
       const old=rows();
       note(p,k,null);
@@ -136,6 +185,7 @@ function createLocalHealth(service, preferences) {
     if((lastSuccess.get(tag)||0)>order)return;
     info.seen=true;
     lastSuccess.set(tag,order);
+    dismissBalance(p,k,order);
     note(p,k,null);
     const fresh=(pending.get(tag)||[]).filter(x=>x.order>order);
     if(fresh.length)pending.set(tag,fresh);else pending.delete(tag);
@@ -189,19 +239,29 @@ function createLocalHealth(service, preferences) {
     }
     return next;
   }
+  function switches(p,ids){
+    changed(p);
+    for(const id of ids)clear(p,id,true,true);
+  }
   function retireBatch(p,ids,remove){
     changed(p);
     const retired=new Set(ids);
     if(remove)forgetMarks(p,retired);
     const notes=preferences().get(notesName);
     if(Array.isArray(notes))for(const n of notes)if(n?.p===p&&retired.has(n.k))note(p,n.k,null);
+    if(remove){
+      const saved=preferences().get(balanceNotes);
+      if(Array.isArray(saved))for(const x of saved)if(x?.p===p&&retired.has(x.k))balanceQueue.set(ref(p,x.k),null);
+    }
     for(const id of retired){
+      if(remove){balanceOrder.delete(ref(p,id));if(balanceQueue.has(ref(p,id)))balanceQueue.set(ref(p,id),null)}
       if(pendingNotes.has(ref(p,id)))pendingNotes.set(ref(p,id),null);
       clear(p,id,true,true);
       if(remove)deadlines.delete(ref(p,id));
     }
+    if(remove&&balanceQueue.size)scheduleBalance();
   }
-  return {bind,fail,clear,reenable,replaced,ticket,current,success,step,defer,cooldown,deadline,retireBatch,changed,revision,note401,forgetMarks};
+  return {bind,fail,clear,reenable,replaced,ticket,current,success,step,defer,cooldown,deadline,retireBatch,switches,changed,revision,note401,forgetMarks};
 }
 function changeService(code,once){
   code=require('./key-batch.cjs').changeKeyService(code,once);

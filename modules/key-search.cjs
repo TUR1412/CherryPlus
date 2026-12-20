@@ -1,22 +1,30 @@
 'use strict';
-function cherryKeySearchIndex(state,providerId,marks,notes){
+function cherryKeySearchIndex(state,providerId,marks,notes,balanceNotes){
   const byId=new Map(),pool=new Map(state.rotation.map((id,i)=>[id,i+1]));
   const start=Array.isArray(marks)?marks.find(r=>r?.p===providerId):null;
   const last=state.ordinals.has(start?.k)?start.k:null;
   const auth=new Map(),records=[];
   if(Array.isArray(notes))for(const n of notes)if(n?.p===providerId&&n.status===401&&state.ordinals.has(n.k))auth.set(n.k,n);
+  const balances=new Map();
+  if(Array.isArray(balanceNotes))for(const r of balanceNotes){
+    if(r?.p===providerId&&state.ordinals.has(r.k)&&Number.isFinite(r.at)&&[0,402,403,429].includes(r.status))balances.set(r.k,r);
+  }
+  let balanceOff=0;
   for(const k of state.items){
     const flag=state.flags.get(k.id),history=flag?.historical===true,issue=!!flag&&!history;
     const note=auth.get(k.id),current=issue?flag:note??flag;
+    const balance=issue?undefined:balances.get(k.id);
+    if(issue)balances.delete(k.id);
+    if(issue&&flag.reason==='balance'&&!k.isEnabled)balanceOff++;
     const ordinal=state.ordinals.get(k.id),rank=pool.get(k.id);
     const why=({inactive:'未激活 未启用 停用',suspended:'暂停 停用',banned:'封禁',invalid:'无效 失效',balance:'余额 配额 不足',blocked:'禁用 被拒绝 封禁',auth:'认证 待核实'})[current?.reason]||'';
-    const detail=[why,current?.status?'http '+current.status:'',current?.code||'',current?.source==='check'?'测活':'',issue?'异常':history?'历史':'',k.isEnabled?'启用':'停用',note?'待核实':'',last===k.id?'上次起点':''].join(' ').toLowerCase();
+    const detail=[why,current?.status?'http '+current.status:'',current?.code||'',current?.source==='check'?'测活':'',issue?'异常':history?'历史':'',k.isEnabled?'启用':'停用',note?'待核实':'',balance?'余额 待核实 仅提醒 http '+balance.status:'',last===k.id?'上次起点':''].join(' ').toLowerCase();
     const mask=maskStoredApiKey(k.key).toLowerCase();
-    const row={ordinal,rank,flag,note,detail,history,issue,label:String(k.label??'').normalize('NFKC').toLowerCase(),mask:mask==='••••••••'?'':mask};
+    const row={ordinal,rank,flag,note,balance,detail,history,issue,label:String(k.label??'').normalize('NFKC').toLowerCase(),mask:mask==='••••••••'?'':mask};
     byId.set(k.id,row);
     if(current?.status===401&&(!history||note))records.push(k.id);
   }
-  return {byId,last,pool,auth,records};
+  return {byId,last,pool,auth,records,balances,balanceOff};
 }
 function cherryKeyMatches(row,word){
   if(!row)return false;
@@ -46,4 +54,12 @@ function CherryKeyEvidence({flag,note,rank,ordinal}){
       h('span',null,source+' · '+date),
       h('span',null,'列表 #'+ordinal+(rank?' · 当前启用池 @'+rank:' · 不在启用池')+(decision?' · '+decision:''))));
 }
-module.exports={cherryKeySearchIndex,cherryKeyMatches,CherryKeyEvidence};
+function CherryBalanceNotice({notice}){
+  const h=import_react.createElement;
+  return h('details',{className:'text-muted-foreground',style:{flex:'1 0 100%',fontSize:11,lineHeight:'17px'}},
+    h('summary',{style:{cursor:'pointer',color:'var(--warning-subtle-foreground, #a16207)'}},'余额待核实'+(notice.status?' · HTTP '+notice.status:'')+' · 仅提醒'),
+    h('div',{className:'rounded-md bg-muted/50',style:{padding:'6px 8px'}},
+      '服务商报告余额不足，未据此停用或标红。请以服务商账单为准。后续正常请求成功后清除此提醒。',
+      h('div',null,new Date(notice.at).toLocaleString('zh-CN',{hour12:false}))));
+}
+module.exports={cherryKeySearchIndex,cherryKeyMatches,CherryKeyEvidence,CherryBalanceNotice};

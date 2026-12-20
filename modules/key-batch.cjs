@@ -66,9 +66,11 @@ function cherryDropHistory(rows,p,drop){
 }
 function changeKeyService(code,once){
   const anchor='var ProviderService = class {';
-  const helpers=[cherryKeyToken,cherryAppendKeys,...Object.values(require('./key-issues.cjs')),...Object.values(require('./key-route.cjs'))];
+  const helpers=[cherryKeyToken,cherryAppendKeys,...Object.values(require('./key-issues.cjs')),...Object.values(require('./key-switch.cjs')),...Object.values(require('./key-route.cjs'))];
   const methods=[
     'cherryAppendKeys(providerId,keys,enable){const result=cherryAppendKeys(providerId,keys,enable);if(result.added)this.cherryHealth?.changed(providerId);return result}',
+    'cherrySwitchView(providerId,entries){return cherrySwitchView(this,providerId,entries)}',
+    'cherrySetEnabled(providerId,request){return cherrySetEnabled(this,providerId,request)}',
     'cherryReviewIssues(providerId,action){return cherryReviewIssues(this,providerId,action)}',
     'cherryManageIssues(providerId,payload){return cherryManageIssues(this,providerId,payload)}',
     'cherryStartCheck(providerId,id,ordinal){return cherryStartCandidate(this,providerId,id,ordinal)}',
@@ -84,12 +86,23 @@ function changeKeyHandlers(code,once){
     const before=this.get(key),next=cherryDropHistory(before,value.providerId,value.drop);
     if(next.length!==before.length)await this.set(key,next);
     return before.length-next.length;
+  }
+  if(key==='chat.retry.local_balance_notice_only_v1'&&value?.cherryBalance==='set'){
+    const {providerId,enabled}=value;
+    if(typeof providerId!=='string'||!providerId.trim()||providerId.length>512||typeof enabled!=='boolean'||Object.keys(value).length!==3)throw Error('余额提醒设置不正确');
+    const current=this.get(key);
+    if(!Array.isArray(current)||current.some(p=>typeof p!=='string'))throw Error('原有设置不可用');
+    if(current.includes(providerId)!==enabled)await this.set(key,enabled?[...current,providerId]:current.filter(p=>p!==providerId));
+    return this.get(key).includes(providerId)===enabled;
   }`);
   const get='const parsed = ListProviderApiKeysQuerySchema.parse(query ?? {});';
   code=once(code,get,`if(query?.cherryStartId!==undefined && Object.keys(query).length===2)return require_ModelService.providerService.cherryStartCheck(params.providerId,query.cherryStartId,query.ordinal);
 if(query?.cherryReview!==undefined && Object.keys(query).length===1)return require_ModelService.providerService.cherryReviewIssues(params.providerId,query.cherryReview);\n`+get);
+  const read='return { keys: require_ModelService.providerService.getApiKeys(params.providerId, parsed) };';
+  code=once(code,read,'const service=require_ModelService.providerService,keys=service.getApiKeys(params.providerId,parsed);return parsed.enabled?{keys}:{keys,cherrySwitch:service.cherrySwitchView(params.providerId,keys)};');
   const put='const parsed = ReplaceProviderApiKeysSchema.parse(body);';
-  code=once(code,put,`if(body?.cherryStart!==undefined && Object.keys(body).length===1)return require_ModelService.providerService.cherryStart(params.providerId,body.cherryStart);
+  code=once(code,put,`if(body?.cherrySetEnabled!==undefined && Object.keys(body).length===1)return require_ModelService.providerService.cherrySetEnabled(params.providerId,body.cherrySetEnabled);
+if(body?.cherryStart!==undefined && Object.keys(body).length===1)return require_ModelService.providerService.cherryStart(params.providerId,body.cherryStart);
 if(body?.cherryManage!==undefined && Object.keys(body).length===1)return require_ModelService.providerService.cherryManageIssues(params.providerId,body.cherryManage);\n`+put);
   const post='const parsed = AddProviderApiKeySchema.parse(body);';
   code=once(code,post,`if(body?.cherryAppendKeys!==undefined)return require_ModelService.providerService.cherryAppendKeys(params.providerId,body.cherryAppendKeys,body.enable);\n`+post);
@@ -102,7 +115,7 @@ if(body?.cherryManage!==undefined && Object.keys(body).length===1)return require
 }
 function changeKeyMutations(code,once){
   const add='addApiKey: (0, import_react.useCallback)(async (key, label) => {';
-  code=once(code,add,`cherryManageKeys: payload=>replaceApiKeysTrigger({params:{providerId},body:{cherryManage:payload}}),\n\t\tcherryImportKeys: (keys,enable)=>addApiKeyTrigger({params:{providerId},body:{cherryAppendKeys:keys,enable}}),\n\t\t`+add);
+  code=once(code,add,`cherrySetEnabled: payload=>replaceApiKeysTrigger({params:{providerId},body:{cherrySetEnabled:payload}}),\n\t\tcherryManageKeys: payload=>replaceApiKeysTrigger({params:{providerId},body:{cherryManage:payload}}),\n\t\tcherryImportKeys: (keys,enable)=>addApiKeyTrigger({params:{providerId},body:{cherryAppendKeys:keys,enable}}),\n\t\t`+add);
   const del='deleteApiKey: (0, import_react.useCallback)(async (keyId) => {';
   const pat='updateApiKey: (0, import_react.useCallback)(async (keyId, updates) => {';
   for(const [anchor,name] of [[del,'deleteApiKeyTrigger'],[pat,'updateApiKeyTrigger']]){

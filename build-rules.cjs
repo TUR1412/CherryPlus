@@ -10,7 +10,7 @@ const id='743976864fbfd5abe28196dbcd7670aed1f8a7bbc38b25917c079bf245c7fe5a';
 const stock=fs.readFileSync(require('./modules/archive.cjs').stockFile(process.argv[2]));
 if(sha(stock)!==id)throw Error('original');
 const source=unpack(stock),test=plan(stock);
-console.log('Expected V3.5.6 artifact:',test.hash);
+console.log('Expected V3.5.7 artifact:',test.hash);
 const parts=[];
 const general=[...test.changes.keys()].find(p=>p.includes('/general-'));
 const pref=source.text(general).split('\n').find(t=>/^import .* as usePreference,/.test(t));
