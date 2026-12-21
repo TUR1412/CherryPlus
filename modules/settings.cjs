@@ -12,7 +12,8 @@ const defaults = {
   'chat.retry.local_health_v2': [],
   'chat.retry.local_auth_notes_v1': [],
   'chat.retry.local_start_marks_v1': [],
-  'chat.retry.local_auto_pause_v2': true,
+  // A new installation records issues without changing enabled keys. Existing choices are never reseeded.
+  'chat.retry.local_auto_pause_v2': false,
   'chat.retry.local_balance_notice_only_v1': [],
   'chat.retry.local_balance_notices_v1': [],
   'chat.retry.local_text_rules_v3': []

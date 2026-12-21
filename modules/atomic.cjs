@@ -197,7 +197,7 @@ async function cherryReadStep(response,signal,progress,replaySignal=signal,updat
         complete=true;
       }
       size+=cherryPartBytes(part,67108864-size);
-      if(size>67108864||chunks.length>=120000)throw cherryLocked('回复超出断流保护缓存，请缩短输出或关闭断流保护');
+      if(size>67108864||chunks.length>=120000)throw cherryLocked('回复超出断流保护缓存，请缩短输出或关闭无限重试');
       if(!tool && part.type==='text-delta' && typeof part.delta==='string')update?.(part.delta);
       chunks.push(part);
       if(complete)break;

@@ -30,6 +30,18 @@ function cherryRetryTiming(err,facts,now){
     if(/^\d+(?:\.\d+)?$/.test(s)){
       const n=Number(s);return reset&&n>=1e9?Math.max(0,(n>=1e12?n:n*1000)-now):n*1000;
     }
+    // HTTP-date includes two obsolete spellings. Never interpret asctime
+    // in the desktop's local timezone, or shorten the prescribed wait.
+    const asctime=/^[A-Za-z]{3} [A-Za-z]{3} [ 0-9]\d \d\d:\d\d:\d\d \d{4}$/.test(s);
+    const legacy=/^[A-Za-z]+, (\d\d-[A-Za-z]{3}-)(\d\d)( \d\d:\d\d:\d\d GMT)$/i.exec(s);
+    if(legacy){
+      const edge=new Date(now);edge.setUTCFullYear(edge.getUTCFullYear()+50);
+      let year=Math.floor(edge.getUTCFullYear()/100)*100+Number(legacy[2]);
+      const at=y=>Date.parse(legacy[1]+y+legacy[3]);
+      if(at(year)>edge.valueOf())year-=100;
+      const date=at(year);return Number.isFinite(date)?Math.max(0,date-now):0;
+    }
+    if(asctime){const date=Date.parse(s+' GMT');return Number.isFinite(date)?Math.max(0,date-now):0}
     if(/^[a-z]{3},|^\d{4}-\d\d-\d\d/i.test(s)){
       const date=Date.parse(s);return Number.isFinite(date)?Math.max(0,date-now):0;
     }

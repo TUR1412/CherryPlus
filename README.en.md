@@ -2,18 +2,25 @@
 
 <p align="center"><a href="README.md">简体中文</a>　·　<strong>English</strong>　·　<a href="CHANGELOG.md">Changelog</a>　·　<a href="BUILD.md">Build &amp; verification</a></p>
 
-# CherryPlus 3.5.7 · Let the request finish.
+# CherryPlus 3.6.0 · Let the request finish.
 
-**Enhancement author and maintainer: [TUR1412](https://github.com/TUR1412)** · [v3.5.7 source](https://github.com/TUR1412/CherryPlus/tree/v3.5.7) · [Source work in CherryProMax](https://github.com/TUR1412/CherryProMax)
+**Enhancement author and maintainer: [TUR1412](https://github.com/TUR1412)** · [v3.6.0 source](https://github.com/TUR1412/CherryPlus/tree/v3.6.0) · [Source work in CherryProMax](https://github.com/TUR1412/CherryProMax)
 
 An agent has completed ten steps. On the next one, the model stream cuts out. **You shouldn't have to resubmit the whole task for one missing answer.** Where replay is safe, CherryPlus withdraws the draft and retries the current model step from committed context. When a decision needs your input, it stops and tells you why.
 
-**[Download CherryPlus.exe · Windows x64](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.5.7/CherryPlus.exe)**　/　[SHA-256](SHA256SUMS)　/　[Installation](#installation-and-restore)　/　[Report a problem](https://github.com/TUR1412/CherryPlus/issues)
+**[Download CherryPlus.exe · Windows x64](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.6.0/CherryPlus.exe)**　/　[SHA-256](SHA256SUMS)　/　[Installation](#installation-and-restore)　/　[Report a problem](https://github.com/TUR1412/CherryPlus/issues)
 
 > [!IMPORTANT]
-> Only the verified **Cherry Studio 2.2.8 · Windows x64** build is supported. This unofficial, unsigned launcher backs up and patches the installed `resources/app.asar`. It is not a plugin and does not include the full application. Other versions, platforms and unrecognized third-party modifications are unsupported.
+> Only the verified **Cherry Studio 2.2.10 · Windows x64** build is supported. This unofficial, unsigned launcher backs up and patches the installed `resources/app.asar`. It is not a plugin and does not include the full application. Other versions, platforms and unrecognized third-party modifications are unsupported.
 
-## 3.5.7 · Use one key or switch to a group
+## What's new in 3.6.0
+
+- One **Unlimited retries** switch covers interrupted streams, empty replies, idle timeouts and fast recovery. Turn it off to return to the native retry budget. Retries may cost extra.
+- Changing models stays local to the conversation. Long Agent replies retain their order after completion or recovery; previews after a user interruption follow that input.
+- Compact key and protocol panels support keyboard focus and reduced motion. Existing settings are preserved. New setups do not automatically disable flagged keys by default.
+- Model and key checks stay native. No added probes or key export. For 2.2.8, use the [previous release](https://github.com/TUR1412/CherryPlus/tree/v3.5.7) instead.
+
+## Use one key or switch to a group
 
 Go to **Settings → Model services → Choose a provider → API key management**. If you have 200 enabled keys and want to use just key 12, search for `#12`, click **仅启用** (Use only this key) and confirm **200 → 1**. Key 12 can start out disabled, as long as it has no active fault flag.
 
@@ -27,13 +34,7 @@ Go to **Settings → Model services → Choose a provider → API key management
 > [!TIP]
 > If one provider reports an incorrect balance, turn on **余额不足仅提醒** (Balance alerts only) for that provider. New balance reports appear under **余额待核实** without a fault flag or automatic disablement. This setting is off by default and saved per provider. Global auto-disable stays available.
 
-[Full changelog](CHANGELOG.md) · [Compare versions](https://github.com/TUR1412/CherryPlus/compare/v3.5.6...v3.5.7)
-
-## Model checks
-
-Choose a model and a key directly in the dialog, then click **检查 #…** (Check). Search by list number, label or the last four characters. A successful single check leaves the dialog open with the check time and latency. Failures show a redacted explanation and troubleshooting tips. A generic 401 does not establish an account ban. A 429 indicates a rate limit, not whether a key is valid.
-
-**Check all models** at the bottom left shows the number of eligible models, the key scope and the number of combinations. Confirm the scope before starting a check with multiple enabled keys. Checks send real requests and may incur charges. **Back** returns to the single check without losing the selection or result.
+[Full changelog](CHANGELOG.md) · [Compare versions](https://github.com/TUR1412/CherryPlus/compare/v3.5.7...v3.6.0)
 
 ## One model step, five attempts
 
@@ -42,38 +43,37 @@ Choose a model and a key directly in the dialog, then click **检查 #…** (Che
   <img src="assets/trace.gif" alt="Simulation: the first key receives 503, 522 and 502; the second loses the stream, then yields one complete answer" width="100%">
 </picture>
 
-**Illustration, not a speed or success-rate benchmark.** After three failures, the next enabled key takes over. Attempt four ends mid-sentence. The draft is withdrawn and attempt five delivers the answer. [Still image](assets/trace.png)
+**Illustration without a fallback model, not a speed or success-rate benchmark.** After three failures, the next enabled key takes over. Attempt four ends mid-sentence. The draft is withdrawn and attempt five delivers the answer. [Still image](assets/trace.png)
 
 ## Installation and restore
 
-1. Install [official 2.2.8](https://github.com/CherryHQ/cherry-studio/releases/tag/v2.2.8) and .NET Framework 4.8. You need a writable installation directory and at least 1 GB free. Download just the EXE. Check its digest in PowerShell:
+1. Install [official 2.2.10](https://github.com/CherryHQ/cherry-studio/releases/tag/v2.2.10) and .NET Framework 4.8. You need a writable installation directory and at least 1 GB free. Download just the EXE. Check its digest in PowerShell:
 
    ```powershell
    Get-FileHash .\CherryPlus.exe -Algorithm SHA256
    ```
 
    ```text
-   a632defd7176e6c0893b1cd4490de7481ca8929a58747587da35a006f25c3892
+   dc6c024e41c0b6c06b11bc1a85c23ca27de51e445bcde3674136e61b22a7ac80
    ```
 
-2. Save your work and **exit Cherry Studio from the system tray**. Open the EXE, check the version and select **一键安装并打开** (Install and open). The launcher checks the stock files or recognized older patch and its backup, then creates or reuses a desktop shortcut. Cancelling setup leaves the app unchanged.
-3. Launch through **Cherry Studio 增强版**. In **Settings → General → Model call retries**, enable retries and check unlimited retries, fast recovery (PVP) and interrupted stream protection. No fallback model is needed.
+2. Save your work and **exit Cherry Studio from the system tray**. Open the EXE, check the version and select **一键安装并打开** (Install and open). The launcher checks the stock files or this release and its backup, then creates or reuses a desktop shortcut. Cancelling setup leaves the app unchanged.
+3. Launch through **Cherry Studio 增强版**. In **Settings → General → Model call retries**, enable retries and check **Unlimited retries**. No fallback model is needed.
 4. To restore, exit the app and hold **Shift** while opening the enhanced shortcut. Select **还原并打开** (Restore and open). To reapply, use **重新检查** (Recheck). Keep the backup and receipts in `%LOCALAPPDATA%\CherryRetry\originals`.
 
 **Restore before upgrading the official client.** Restoring the app does not undo key imports, deletions, enabled states or preferences. Never copy an older ASAR over a newer client. On unknown builds, choose direct launch to keep the official files.
 
 ## Recovery policy
 
-| What happened | With the corresponding features enabled |
+| Situation | With unlimited retries enabled |
 | :--- | :--- |
-| Busy upstream, CPU overload, recoverable 5xx or broken connection | **Unlimited retries** control persistence. **PVP** controls pacing: about 1 s for the first three retries, then about 2 s. With exponential backoff, retry seven onward can reach 4 s. Provider cooldowns take precedence. |
-| Multiple keys | For transient faults, try a key three times including the first attempt, then rotate serially within the same provider and route. Independent calls may still run concurrently. Skip a disabled, deleted or replaced key before dispatch when another eligible key can safely take over. |
-| `429` | Rate limits alone never mark a key faulty. Ordinary throttling can rotate keys. Independent-account mode permits early switching only for an explicit per-key cooldown. Shared or uncertain cooldowns still apply. Shared quota or unscoped `insufficient_quota` waits at least 30 s before retrying. |
-| Explicitly insufficient balance or invalid key | By default, a balance failure attributable to a key can flag it and trigger global auto-disable. The “Balance alerts only” setting changes local handling, not request stop conditions. Explicit invalid-key errors still require three independent failures in one hour. Hard billing refusals, account bans and permission denials stop rotation. |
-| Interrupted, empty or stalled output | Withdraw unfinished Markdown and retry the model step. Choose 1, 3, 5 or 10 minutes without progress (default 5); heartbeats do not reset the clock. Empty-response recovery has its own switch. A length or safety stop is not an empty answer. |
-| Missing model or incompatible tool protocol | Distinguish transient routing failures from invalid paths. On a recognized Responses tool capability mismatch, try other keys only when replay is safe on the same route and protocol. Never drop tools or silently change the default protocol. |
+| Recoverable 5xx, capacity or network failure | Fast recovery and provider-directed waits share one switch. Backoff settings still apply. |
+| Incomplete, stalled or empty output | Withdraw the draft and retry the current model step when safe. Set the idle threshold to 1, 3, 5 or 10 minutes (default 5). Heartbeats do not reset it. A length or safety stop is not an empty reply. |
+| Multiple saved keys | For repeated transient failures, an eligible entry on the same route may take over. Changes to the saved list are checked before dispatch. Configured fallback models remain subject to capability and tool-route constraints. |
+| HTTP 429 | Respect the provider's cooldown. Throttling alone does not flag a key or justify switching credentials early. |
+| Invalid key or hard refusal | Stop replay. Marking an invalid credential requires three independent failures in one hour. Hard billing limits, bans, safety and permission refusals do not trigger rotation. |
 
-The retry card separates **waiting, planned switch and actual dispatch**. Expand it to see up to six recent attempts. Unverified pools are shown as unknown. Additional status codes and provider-specific text rules allow adjustments; stop rules take priority.
+The retry card shows waiting and dispatch status. Expand up to six recent entries. Key numbers are shown only when known. Additional codes and provider-specific rules cannot override safety stops.
 
 > [!WARNING]
 > Unlimited does not mean guaranteed. A retry can cost more or yield different output. User cancellation, provider instructions not to retry, safety refusals, irreparable configuration errors and potentially executed, pending-approval or ambiguous tools stop replay. The client cannot undo remote actions.
@@ -97,7 +97,7 @@ Open **Settings → Model services → Provider → API key management**. Use on
 
 - **New settings missing**: check for an old process in the tray. Open the enhanced shortcut with Shift held to verify what is installed.
 - **No immediate switch**: cooldowns, an unknown pool, explicit overrides or a route-bound tool continuation can prevent switching. Process-local deadlines can survive resubmission.
-- **Disappearing draft**: only completed output is committed. Preview is capped at the latest 65,536 UTF-16 code units. The step buffer stops around 64 MiB or 120,000 events. Turning off protection restores native streaming, but already displayed output cannot safely be replayed automatically.
+- **Disappearing draft**: only completed output is committed. Preview is capped at the latest 65,536 UTF-16 code units. The step buffer stops around 64 MiB or 120,000 events. Turning off unlimited retries restores native streaming, but already displayed output cannot safely be replayed automatically.
 - **Reporting a bug**: send versions, error category, HTTP status, synthetic reproduction and switch states only. Do not post keys, full URLs, headers, raw logs, databases, chat content or unredacted screenshots.
 
 </details>
@@ -110,8 +110,8 @@ Open **Settings → Model services → Provider → API key management**. Use on
 | Compare source with upstream and prepare reviewable changes | [CherryProMax](https://github.com/TUR1412/CherryProMax) | TUR1412's fork; `main` tracks upstream and feature branches hold individual changes |
 | Download the official app or inspect its original code | [Cherry Studio](https://github.com/CherryHQ/cherry-studio) | CherryHQ and the original contributors |
 
-**Use this repository's tags to see what shipped.** A branch name does not imply a completed source port, and a patch release does not imply upstream acceptance. Start with [the 3.5.7 retry wrapper](https://github.com/TUR1412/CherryPlus/blob/v3.5.7/modules/retry.cjs), [key switching](https://github.com/TUR1412/CherryPlus/blob/v3.5.7/modules/key-switch.cjs) or [offline regressions](https://github.com/TUR1412/CherryPlus/blob/v3.5.7/verify-batch.cjs).
+**Use this repository's tags to see what shipped.** A branch name does not imply a completed source port, and a patch release does not imply upstream acceptance. Start with [the 3.6.0 retry wrapper](https://github.com/TUR1412/CherryPlus/blob/v3.6.0/modules/v2210-runtime.cjs), [key switching](https://github.com/TUR1412/CherryPlus/blob/v3.6.0/modules/key-switch.cjs) or [offline regressions](https://github.com/TUR1412/CherryPlus/blob/v3.6.0/verify-2210-drawer.cjs).
 
 ## Project and license
 
-[Cherry Studio](https://github.com/CherryHQ/cherry-studio/tree/v2.2.8) is developed by CherryHQ and its contributors. The application icon and upstream integration code belong to their original authors. This independent project is not endorsed by CherryHQ. Modifications and redistribution are covered by [AGPL-3.0](LICENSE). [Build, verification limits and source](BUILD.md).
+[Cherry Studio](https://github.com/CherryHQ/cherry-studio/tree/v2.2.10) is developed by CherryHQ and its contributors. The application icon and upstream integration code belong to their original authors. This independent project is not endorsed by CherryHQ. Modifications and redistribution are covered by [AGPL-3.0](LICENSE). [Build, verification limits and source](BUILD.md).

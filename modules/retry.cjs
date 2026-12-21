@@ -427,4 +427,10 @@ if(localLoop||decision==='model'||decision==='capacity'||decision==='transport'|
   inject('var MAX_RETRY_ATTEMPTS = 10;','readRetryPolicy.cherrySignal=cherrySignal;readRetryPolicy.cherryResume=cherryResume;readRetryPolicy.cherryObserveAuth=cherryObserveAuth;');
   return code;
 }
-module.exports={changeRetry,cherryBaseFailure,cherryVerdictText};
+// Shared decisions for version-specific adapters. Never serialize the 2.2.8 transform itself.
+function recoveryHelpers(){
+  return [require('./settings.cjs').cherryRetryCodes,cherryFailure,cherryBaseFailure,cherryKeyVerdict,
+    cherryVerdictText,cherryRetryTiming,cherryStale,cherryWireHint,cherryRetryPlan,cherryCooldownGate,
+    require('./live-keys.cjs').cherryLiveKeys,...Object.values(match),...Object.values(streamPlan),...Object.values(require('./atomic.cjs'))];
+}
+module.exports={changeRetry,cherryBaseFailure,cherryVerdictText,recoveryHelpers};

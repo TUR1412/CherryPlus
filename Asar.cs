@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 using Map = System.Collections.Generic.Dictionary<string,object>;
 
@@ -65,20 +64,12 @@ public static class Asar {
             return b;
         }
         internal string Text(Entry e){return Utf8.GetString(Bytes(e));}
-        internal Entry Find(string prefix,string test,string title){
-            Entry found=null;
-            foreach(var e in All){
-                if(!e.Name.StartsWith(prefix,StringComparison.Ordinal)||!e.Name.EndsWith(".js",StringComparison.Ordinal)||e.Name.IndexOf('/',prefix.Length)>=0)continue;
-                if(!Text(e).Contains(test))continue;
-                Require(found==null,title+"存在多个候选模块。");found=e;
-            }
-            Require(found!=null,title+"模块已变化。");return found;
-        }
         public void Dispose(){Fs.Dispose();}
     }
     public static string ReadVersion(string file){using(var ix=new Index(file))return ix.Version;}
     public static bool IsModified(string file){using(var ix=new Index(file)){
-        var code=ix.Text(ix.Get("out/main/main.js"));return code.Contains("chat.retry.local_continuous_v1")||code.Contains("chat.retry.local_text_rules_v3");}}
+        var code=ix.Text(ix.Get("out/main/streamManager-CAHydPQr.js"));
+        return code.Contains("function cp360Turn(") && code.Contains("chat.retry.local_continuous_v1");}}
     static string Replace(string src,string a,string b,int count,string area){
         Require(!String.IsNullOrEmpty(a)&&count>0,area+"缺少匹配条件。");
         int pos=0,n=0;
@@ -91,36 +82,41 @@ public static class Asar {
         for(int pos=0;pos<bytes.Length;){int len=Math.Min(block,bytes.Length-pos);blocks.Add(Hash(bytes,pos,len));pos+=len;}
         integrity["hash"]=Hash(bytes);integrity["blocks"]=blocks.ToArray();e.Meta["size"]=bytes.Length;e.Replacement=bytes;
     }
+    // A pinned build must match the exact reviewed assets, never just an asset count.
+    static readonly string[] Allowed = {
+        "out/main/streamManager-CAHydPQr.js", "out/main/main.js", "out/main/ModelService-B0QUlFDa.js",
+        "out/main/AgentSessionMessageService-BzBf6Ku6.js",
+        "out/renderer/assets/preferenceSchemas-B77M8EJ7.js", "out/renderer/assets/useLanguageSync-DoxKIyEZ.js",
+        "out/renderer/assets/general-cv_5-wcb.js", "out/renderer/assets/uiParts-DcN4qoaa.js",
+        "out/renderer/assets/MessageContent-qsp2b459.js", "out/renderer/assets/useProvider-Bl2CfsNf.js",
+        "out/renderer/assets/ProviderSettings-By3_89ry.js", "out/renderer/assets/chat-xzF9VYgq.js",
+        "out/renderer/assets/useAgentConversationBootstrap-Ug-2-bER.js",
+        "out/renderer/assets/useWebSearchFallbackNotice-W6-_gNgg.css"
+    };
     static void Transform(Index ix,Map resource){
-        var general=ix.Find("out/renderer/assets/general-","setting-general-retry-enabled","通用设置");
-        var pref=Regex.Match(ix.Text(general),@"import \{ \w+ as usePreference,.*? from ""\./(usePreference-[\w-]+\.js)"";");
-        Require(pref.Success && ix.Names.ContainsKey("out/renderer/assets/"+pref.Groups[1].Value),"通用设置的偏好入口已变化。");
-        Require(Field(resource,"prefName")==pref.Groups[1].Value,"用户偏好入口已变化。");
-        int changed=0;
+        Require(Field(resource,"version")==ix.Version && Field(resource,"stock")==PatchEngine.Stock &&
+            Field(resource,"revision")==PatchEngine.Revision,"内置规则与当前版本不匹配。");
+        const string pref="usePreference-b8kRf4oN.js";
+        Require(Field(resource,"prefName")==pref && ix.Names.ContainsKey("out/renderer/assets/"+pref),"用户偏好入口已变化。");
+        var expected=new HashSet<string>(Allowed,StringComparer.Ordinal);
         foreach(object part in (System.Collections.IList)resource["parts"]){
-            var info=Obj(part);string prefix=Field(info,"prefix"),title=Field(info,"title");
+            var info=Obj(part);string name=Field(info,"name"),title=Field(info,"title");
+            Require(expected.Remove(name),"规则包含未审核或重复的模块。");
             var rules=(System.Collections.IList)info["rules"];
-            var e=ix.Find(prefix,Field(Obj(rules[0]),"from"),title);
-            Require(e.Replacement==null&&e.Meta.ContainsKey("integrity"),title+"没有校验信息。");
+            var e=ix.Get(name);
+            Require(rules.Count>0 && e.Replacement==null && e.Meta.ContainsKey("integrity"),title+"没有校验信息。");
             var check=Obj(e.Meta["integrity"]);byte[] data=ix.Bytes(e);string hash=Hash(data);
             Require(Field(check,"algorithm")=="SHA256"&&Field(check,"hash")==hash&&Field(info,"stock")==hash,title+"模块校验失败。");
             string code=Utf8.GetString(data);
-            foreach(object g in (System.Collections.IList)info["guards"]){
-                Map guard=Obj(g);int a=code.IndexOf(Field(guard,"from"),StringComparison.Ordinal);
-                int b=a<0?-1:code.IndexOf(Field(guard,"to"),a+1,StringComparison.Ordinal);
-                Require(a>=0&&b>a,title+"的接口已变化。");
-                string region=Regex.Replace(code.Substring(a,b-a),@"\$[0-9]+","_");
-                region=Regex.Replace(region,@"-[A-Za-z0-9_]+\.js","-chunk.js");
-                Require(Hash(region)==Field(guard,"hash"),title+"的接口已变化。");
-            }
-            if(prefix=="out/main/main.js")Require(code.Contains("...gatewayPromptOptions(request, usageContext, config.timeoutMs),\n\t\t\tmaxRetries: 3,"),"智能体网关已变化。");
+            if(name=="out/main/main.js")Require(code.Contains("...aKe(r,o,e.timeoutMs),maxRetries:3,onModelTransportFailure:e.agentContext?.onModelTransportFailure"),"智能体网关已变化。");
+            if(name=="out/renderer/assets/general-cv_5-wcb.js")Require(code.Contains("import{n as g,t as _}from\"./"+pref+"\"")&&code.Contains("setting-general-retry-enabled"),"通用设置的偏好入口已变化。");
             foreach(object x in rules){Map edit=Obj(x);
                 code=Replace(code,Field(edit,"from"),Field(edit,"to"),Convert.ToInt32(edit["count"]),title);}
             byte[] output=Utf8.GetBytes(code);
             Require(Hash(output)==Field(info,"updated"),title+"生成结果不符。");
-            Update(e,output);changed++;
+            Update(e,output);
         }
-        Require(changed==12,"增强模块数量异常。");
+        Require(expected.Count==0,"缺少审核过的增强模块。");
     }
     static void Copy(Stream from,Stream to,long length,byte[] buffer){
         Require(length>=0,"ASAR 文件重叠。");
@@ -161,16 +157,19 @@ public static class Asar {
     }
     // Recreate the exact expected byte stream from the verified stock backup for read-only
     // inspection and restore. Local receipts alone cannot authorize a replacement.
+    internal static string TargetHash(){return Field(Rules(),"target");}
     internal static string ExpectedHash(string stock){
         using(var index=new Index(stock))
         using(var digest=new SHA256Cng())
         using(var sink=new CryptoStream(Stream.Null,digest,CryptoStreamMode.Write)){
             Transform(index,Rules());WriteArchive(index,sink);sink.FlushFinalBlock();
-            return BitConverter.ToString(digest.Hash).Replace("-","").ToLowerInvariant();
+            var computed=BitConverter.ToString(digest.Hash).Replace("-","").ToLowerInvariant();
+            Require(computed==TargetHash(),"增强封包重建哈希不符。");return computed;
         }
     }
     public static string Build(string file,string output){
         using(var index=new Index(file)){Transform(index,Rules());Save(index,output);}
-        return PatchEngine.HashFile(output);
+        var actual=PatchEngine.HashFile(output);
+        Require(actual==TargetHash(),"增强封包生成结果与独立构建不一致。");return actual;
     }
 }

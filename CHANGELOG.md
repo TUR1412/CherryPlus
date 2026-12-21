@@ -2,6 +2,32 @@
 
 [简体中文](README.md) · [English](README.en.md) · [Build & verification](BUILD.md)
 
+## 3.6.0 — Windows x64 · Cherry Studio 2.2.10
+
+### 中文 · 更新官方客户端后，先确认版本
+
+- **版本与还原**：只支持已核验的官方 Windows x64 2.2.10。还在使用 2.2.8 增强版时，先用旧启动器还原，再升级官方客户端。3.6.0 会单独备份 2.2.10 原件，旧封包和回执不会被当作新版原件。按住 Shift 打开增强版入口，可检查或还原当前版本。
+- **请求中断时**：打开「设置 → 通用 → 模型调用重试」后，Plus 只保留一个「无限重试」开关，统一处理临时错误的快速恢复、断流、空回复及无进展超时。可在高级设置选择 1、3、5 或 10 分钟，默认 5 分钟。关闭后可用官方有限次重试。保留官方请求修复、退避和适用的备用模型设置。
+- **等待与停止**：重试卡片可展开最近六条记录，区分冷却、准备发送和等待响应。遵守服务商的等待时间，不因限流提前换密钥。取消、明确失效的凭证、权限或安全拒绝、硬性计费限制及可能已执行的工具都不会触发无限重放。重试可能产生额外费用。
+- **在多个对话间切换**：普通话题按当前访问隔离模型和供应商选择，延迟返回的历史、草稿或旧回调不再覆盖新选择。智能体顶部与输入框只更新当前会话，不改智能体默认模型和定时任务。
+- **长回复与插话**：修正多步工具调用后，流式收尾、恢复或重开时正文可能倒序的问题；文字或图片插话后的新预览留在插话之后。历史仅在有可靠依据时校正显示，不批量重写数据库。
+- **管理密钥与协议**：保留去重导入、搜索、32 条分页、跨页批量操作、仅启用与组合恢复、轮询起点、变更复核和按服务商余额提醒。首次设置默认不自动停用，已保存的选择不被覆盖。切换 Chat Completions / Responses 前可预览影响范围。管理面板与重试卡片适配窄窗口、键盘焦点和减少动态效果设置。
+- **沿用官方实现**：模型和密钥检测使用官方界面，不附加检测、自动测活或密钥导出。保留官方无默认模型发送、流式显示及调度改进。
+- **验证范围**：使用合成数据做离线回归，并通过 52 项隔离启动器检查，包括原件备份、运行中保护、篡改拒绝及逐字节还原。Node 与 C# 重建哈希一致。未使用真实密钥测活，未做完整 Electron 实机交互或在线端到端验收。启动器为非官方、未签名程序。
+
+### English · After updating Cherry Studio, check the build first
+
+- **Compatibility and restore.** This release targets the verified Windows x64 build of Cherry Studio 2.2.10 only. If you are running a patched 2.2.8, restore it with the old launcher before upgrading the official client. Version 3.6.0 backs up the 2.2.10 original separately and rejects older archives and receipts. Hold Shift while opening the shortcut to inspect or restore the current version.
+- **Interrupted requests.** Enable model retries in Settings → General. One Plus switch, **Unlimited retries**, now covers fast transient recovery, interrupted streams, empty replies and idle timeouts. Choose 1, 3, 5 or 10 minutes under Advanced (default: 5). Turn it off for native finite retries. Native request repairs, backoff and applicable fallback-model settings remain available.
+- **Waiting and stopping.** Expand the retry card for up to six recent entries. It distinguishes cooldown, dispatch and waiting for a response. Provider deadlines take priority; throttling does not trigger an early key switch. Cancellation, invalid credentials, permission or safety refusals, hard billing limits and potentially executed tools stop automatic replay. Retries can incur extra charges.
+- **Switching conversations.** Model and provider choices stay with the current topic. Delayed history, drafts and stale callbacks no longer overwrite a newer selection. Both Agent pickers update only the current session, leaving agent defaults and scheduled tasks alone.
+- **Long replies and interruptions.** Keep text in order when a multi-tool response finishes, resumes or reopens. A new preview after a user text or image appears after that input. Historical corrections require reliable evidence and do not rewrite the database in bulk.
+- **Keys and protocols.** Keep deduplicated import, search, 32-row pages, cross-page actions, exclusive activation, restore, rotation start, change checks and per-provider balance notices. Automatic disabling is off on a fresh setup; existing choices are preserved. Preview the scope before changing Chat Completions / Responses. Panels and retry cards support compact layouts, keyboard focus and reduced motion.
+- **Native behavior.** Model and key checks use the official UI. No added checks, background probes or key export. Keep upstream improvements for sending without a default model, streaming and scheduling.
+- **Validation.** Synthetic offline regressions and 52 isolated launcher checks covered backup, running-app protection, tamper rejection and byte-for-byte restore. Node and C# produced the same archive digest. No live credential probes, full Electron interaction tests or online end-to-end tests were run. The launcher is unofficial and unsigned.
+
+[下载 / Download](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.6.0/CherryPlus.exe) · [SHA-256](https://github.com/TUR1412/CherryPlus/blob/v3.6.0/SHA256SUMS) · [源码 / Source](https://github.com/TUR1412/CherryPlus/tree/v3.6.0) · [对比 / Compare](https://github.com/TUR1412/CherryPlus/compare/v3.5.7...v3.6.0)
+
 ## 3.5.7 — Windows x64 · Cherry Studio 2.2.8
 
 ### 🔑 临时只用一把，切完还能换回来

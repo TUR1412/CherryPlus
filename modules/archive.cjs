@@ -93,6 +93,9 @@ function plan(original) {
   for (const prefix of ['useMessageActivityState','useMessageListRenderConfig']){
     replace(find(new RegExp('^out/renderer/assets/'+prefix+'-[A-Za-z0-9_-]+[.]js$'),'var RetryStatusBlock = ({ data }) => {'),changeStatusBlock);
   }
+  return layout(original,{files,root,offset,version},changes);
+}
+function layout(original,{files,root,offset,version},changes){
   const segments=[];let delta=0,cursor=offset;
   for (const [name,f] of [...files].sort((a,b)=>a[1].pos-b[1].pos||a[1].size-b[1].size)) {
     f.entry.offset=String(f.pos-offset+delta);
@@ -126,4 +129,4 @@ function stockFile(explicit){
   }
   throw Error('需要原版 Windows x64 2.2.8 app.asar，校验值不符或文件不存在。请设置 CHERRY_STOCK_ASAR。');
 }
-module.exports={plan,unpack,sha,ensure,once,stockFile};
+module.exports={plan,unpack,sha,ensure,once,stockFile,layout,syntax};

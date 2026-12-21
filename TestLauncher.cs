@@ -70,15 +70,15 @@ internal static class TestLauncher {
         }
     }
     static void NextVersion(string path) {
-        // In the pinned original package.json is at the end of the ASAR. Change only its version.
+        // The pinned 2.2.10 manifest starts within the final MiB. Change only its version.
         using(var fs=File.Open(path,FileMode.Open,FileAccess.ReadWrite)) {
-            var bytes=new byte[16384];long begin=fs.Length-bytes.Length;
+            var bytes=new byte[1048576];long begin=fs.Length-bytes.Length;
             fs.Position=begin;
             if(fs.Read(bytes,0,bytes.Length)!=bytes.Length)throw new EndOfStreamException();
-            const string token="\"name\": \"CherryStudio\",\n  \"version\": \"2.2.8\"";
+            const string token="\"name\": \"CherryStudio\",\n  \"version\": \"2.2.10\"";
             int index=Encoding.ASCII.GetString(bytes).IndexOf(token,StringComparison.Ordinal);
             if(index<0)throw new InvalidDataException("package.json fixture");
-            fs.Position=begin+index+token.Length-2;fs.WriteByte((byte)'9');
+            fs.Position=begin+index+token.Length-2;fs.WriteByte((byte)'1');
         }
     }
     [STAThread] static int Main(string[] args) {
@@ -100,8 +100,9 @@ internal static class TestLauncher {
         string sourceHash=Hash(sourceAsar),stockFile=sourceAsar,oldFile=null,oldLauncher=null;
         string sourceDir=Path.Combine(home,"CherryRetry","originals");
         string revision;
+        Assert(!PatchEngine.LegacyFixture("5f77c6cb23880674b99dc587decc7e71246d6c8df7f8dec5137281c0e5e76401",out revision),"2.2.8 patch not accepted as 2.2.10 predecessor");
         if(sourceHash!=Stock) {
-            if(externalStock)throw new InvalidDataException("Pass a stock 2.2.8 x64 application directory");
+            if(externalStock)throw new InvalidDataException("Pass a stock 2.2.10 x64 application directory");
             stockFile=Path.Combine(sourceDir,Stock+".asar");
             if(PatchEngine.LegacyFixture(sourceHash,out revision))oldFile=sourceAsar;
         }
@@ -116,7 +117,7 @@ internal static class TestLauncher {
         Directory.CreateDirectory(desktop);Directory.CreateDirectory(Path.GetDirectoryName(file));
         File.Copy(sourceExe,exe);File.Copy(stockFile,file);
         Assert(Hash(file)==Stock && !Directory.Exists(root),"stock copy, no saved state or backups");
-        Assert(FileVersionInfo.GetVersionInfo(sourcePlus).FileVersion=="3.5.7.0" && PatchEngine.Revision=="cherry-local-3.5.7","single-file launcher version");
+        Assert(FileVersionInfo.GetVersionInfo(sourcePlus).FileVersion=="3.6.0.0" && PatchEngine.Revision=="cherry-local-3.6.0","single-file launcher version");
         bool busy=false;int opens=0;
         Func<LauncherInstall> install=()=>new LauncherInstall(sourcePlus,root,desktop,null);
         Func<PlusSession> external=()=>new PlusSession(exe,root,()=>busy,()=>{opens++;},install());
@@ -139,7 +140,7 @@ internal static class TestLauncher {
         if(!ok)Console.WriteLine(setup.Report);
         Assert(ok&&opens==2,"one-click install and launch");
         string fresh=Hash(file),receipt=Path.Combine(originals,fresh+".json");
-        Console.WriteLine("V3.5.7 "+fresh+" / "+watch.ElapsedMilliseconds+" ms");
+        Console.WriteLine("V3.6.0 "+fresh+" / "+watch.ElapsedMilliseconds+" ms");
         Assert(fresh!=Stock && Hash(backup)==Stock && File.Exists(receipt),"verified original backup and receipt");
         if(args.Length>0 && args[0]!="-")Assert(String.Equals(fresh,args[0],StringComparison.OrdinalIgnoreCase),"identical to tested Node build");
         Assert(Hash(launcher)==Hash(sourcePlus) && LauncherInstall.IsInstalled(launcher,root) && !LauncherInstall.IsInstalled(sourcePlus,root),"fixed launcher path");
@@ -149,7 +150,7 @@ internal static class TestLauncher {
         using(var installer=install()){installer.Publish(()=>{});installer.Accept();}
         Assert(Directory.GetFiles(desktop).Length==2 && Hash(link)==linkHash,"desktop link to installed launcher reused without edits");
         s=installed();s.Run(PlusAction.Inspect);
-        Assert(s.CheckCode==0 && s.CanRestore && s.Mode.Contains("V3.5.7"),"current version recognized by full check");
+        Assert(s.CheckCode==0 && s.CanRestore && s.Mode.Contains("V3.6.0"),"current version recognized by full check");
         View(s,"maintenance-preview");
         watch.Restart();Assert(s.Run(PlusAction.Start)&&opens==3,"repeat launch with no prompt");
         Console.WriteLine("Fast path "+watch.ElapsedMilliseconds+" ms");
@@ -201,7 +202,7 @@ internal static class TestLauncher {
         NextVersion(file);string future=Hash(file);
         Assert(!s.Run(PlusAction.Install) && Hash(file)==future,"update between consent and installation cancels install");
         s=installed();s.Run(PlusAction.Inspect);
-        Assert(s.CheckCode==21 && !s.Run(PlusAction.Start) && s.CanRemember && Hash(file)==future && !File.Exists(Path.Combine(originals,future+".asar")),"simulated 2.2.9 update is neither patched nor backed up");
+        Assert(s.CheckCode==21 && !s.Run(PlusAction.Start) && s.CanRemember && Hash(file)==future && !File.Exists(Path.Combine(originals,future+".asar")),"simulated 2.2.11 update is neither patched nor backed up");
         Assert(!s.Report.Contains(home)&&!s.Report.Contains(lab),"diagnostics omit user paths");View(s,"conflict-preview");
         Assert(s.Run(PlusAction.Direct)&&installed().Run(PlusAction.Start)&&Hash(file)==future,"remember direct launch for this exact build");
         s=installed();s.Run(PlusAction.Inspect);

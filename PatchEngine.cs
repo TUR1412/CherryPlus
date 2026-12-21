@@ -8,36 +8,12 @@ using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 
 public static partial class PatchEngine {
-    public const string Revision = "cherry-local-3.5.7";
-    internal const string V356 = "12b8aa76e8ffb5e6471fceac6370239a79dfb982bb4fea16e6d64e2f2f4f0c40";
-    internal const string V355 = "f766b6528b3db5d7fa1f05231983e82b2e7e8741100727f1596750215e09be33";
-    internal const string V354 = "9b2d4996d41fba78e9a22031157c074c49926cf050c7a3b884ca494788544496";
-    internal const string V353 = "b1736c3ade2748e184ac484236c0a588b4e39c1866ed9df8b592f153ea810e94";
-    internal const string V352 = "2e4c0240861e2f69062fc4e47c479287263ab5b1659a4e281a46d9b80207c426";
-    internal const string V351 = "635bc328bab66b2514758a57a595389178ea60a4b04a00e77875a13c74912f1d";
-    internal const string Version = "2.2.8";
+    public const string Revision = "cherry-local-3.6.0";
+    internal const string Version = "2.2.10";
     // The only supported official Windows x64 executable and ASAR pair.
-    internal const string Stock = "743976864fbfd5abe28196dbcd7670aed1f8a7bbc38b25917c079bf245c7fe5a";
-    const string Host = "ebb109164c4bc2675e05c80667d31cabfb8cb15f6942910e30be9f8c5a3bbb39";
-    internal const string V350 = "cac2a7bd8dba1ca8e1645705be025e8b8f7709178180a6b9d93240d67ac2e5fc";
-    internal const string V349 = "42e1aaaa23c52c888d98a9413ec5f77f5f621f6d792cbeb96c30b5250c2d3489";
-    internal const string V348 = "8fea6ec81b38d9edb9ed79bc5e5698729c5315f4edd7f7ac633a027411b4d4e5";
-    internal const string V347 = "25c5e10a9a342d4d8a69c6090c866adc10fe63ea002bbd1b90c81c9029fd6ab0";
-    internal const string V346 = "3100f922da3f589cb6b71aedbfb4bd526297ff6d0837b19fadb69a4ed10c603d";
-    internal const string V345 = "ca5d5ef1b5915f026f57102ee916e4a7594da158528482cddba5d8f2eb77b431";
-    const string V344 = "f339bd0d81f746c275cd67f6d33dffb496dee9afc005f8c353935388c4afa6c5";
-    const string V343 = "3bdfed0d9432b33c9a2d90af6f2bd52fba3a0b0879b0158d85c59718d1bd9414";
-    const string V342 = "869119f4e945557b632ee83344189c231d4070359c6f053b7bbf57822da6adba";
-    const string V341 = "374a3949c22b35b25f2da403f5fdb030e372c94327adf5c51f7353ab42798e07";
-    const string V34 = "2560fe1dce66a7dddb020bf04a774aec97790a2ffe444121f0e0c7395ab2b0c0";
-    const string V3 = "1f88579fff18eba986250a80d435aa9c3f0b4db4c508ce444e61753f693d3caf";
-    const string V1 = "9f8197580029cd5545d1a5b4b9bb3c77e70aa92f6a86a5b0ed86c6a930812a81";
-    const string V2 = "4f169bb7011a8f2c585d9807f1fc52c5fcea6ca935401613a49773d3bc2f091d";
-    static readonly Dictionary<string,string> LegacyRevisions = new Dictionary<string,string>(StringComparer.Ordinal) {
-        {V1,null}, {V2,"key-health-2.0"}, {V3,"cherry-local-3.0"}, {V34,"cherry-local-3.4"},
-        {V341,"cherry-local-3.4.1"}, {V342,"cherry-local-3.4.2"}, {V343,"cherry-local-3.4.3"},
-        {V344,"cherry-local-3.4.4"}, {V345,"cherry-local-3.4.5"}, {V346,"cherry-local-3.4.6"}, {V347,"cherry-local-3.4.7"}, {V348,"cherry-local-3.4.8"}, {V349,"cherry-local-3.4.9"}, {V350,"cherry-local-3.5.0"}, {V351,"cherry-local-3.5.1"}, {V352,"cherry-local-3.5.2"}, {V353,"cherry-local-3.5.3"}, {V354,"cherry-local-3.5.4"}, {V355,"cherry-local-3.5.5"}, {V356,"cherry-local-3.5.6"}
-    };
+    internal const string Stock = "2eb4202e7922fc39f510ba9f9e54d360494638550dae7cfe9df027b64f85784a";
+    const string Host = "3161d7395fff621cc10bb60861adbf17695e6ffd66780599ddcd2792aad06f22";
+    static readonly Dictionary<string,string> LegacyRevisions = new Dictionary<string,string>(StringComparer.Ordinal); // No compatible prior 2.2.10 archive.
     public sealed class Receipt {
         public string stock {get;set;}
         public string patched {get;set;}
@@ -103,7 +79,7 @@ public static partial class PatchEngine {
     internal static bool AlreadyApplied(string exe,string dir,string hash) {
         if(hash==Stock || LegacyRevisions.ContainsKey(hash))return false;
         var r=Record(dir,hash);
-        if(r==null || r.revision!=Revision)return false;
+        if(r==null || r.revision!=Revision || hash!=Asar.TargetHash())return false;
         string backup=Path.Combine(dir,Stock+".asar");
         CheckPath(backup,false);
         Check(File.Exists(backup)&&HashFile(backup)==Stock,"备份不可用。");
@@ -140,7 +116,7 @@ public static partial class PatchEngine {
     }
     static void HostCheck(string exe){
         CheckHostVersion(exe);
-        Check(HashFile(exe)==Host,"主程序未通过 2.2.8 x64 版本校验。");
+        Check(HashFile(exe)==Host,"主程序未通过 2.2.10 x64 版本校验。");
         byte[] marker=Encoding.ASCII.GetBytes("dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX");
         using(var s=File.OpenRead(exe)){
             var b=new byte[1048576+64];int keep=0,n;

@@ -10,9 +10,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Cherry Studio 增强版")]
-[assembly: System.Reflection.AssemblyDescription("CherryPlus 本地增强启动器 V3.5.7")]
-[assembly: System.Reflection.AssemblyVersion("3.5.7.0")]
-[assembly: System.Reflection.AssemblyFileVersion("3.5.7.0")]
+[assembly: System.Reflection.AssemblyDescription("CherryPlus 本地增强启动器 V3.6.0")]
+[assembly: System.Reflection.AssemblyVersion("3.6.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("3.6.0.0")]
 
 // Compile as a Windows GUI application with .NET Framework 4.8, /target:winexe.
 // The GUI and its non-interactive status check share a single launch decision.
@@ -107,7 +107,7 @@ internal sealed class PlusSession
     internal bool CanInstall { get { return IsSetup && !busy && !Problem && kind != "unknown"; } }
     internal bool CanRestore { get { return kind == "current" || kind == "old"; } }
     internal bool CanRemember { get { return !IsSetup && !direct && (fault == "compatibility" || fault == "access") && hash.Length == 64 && !busy && !CanRestore; } }
-    internal string Mode { get { return direct ? "直接启动" : kind == "current" ? "增强版 V3.5.7" : kind == "old" ? "旧版增强" : kind == "stock" ? "官方原版" : "待检查"; } }
+    internal string Mode { get { return direct ? "直接启动" : kind == "current" ? "增强版 V3.6.0" : kind == "old" ? "旧版增强" : kind == "stock" ? "官方原版" : "待检查"; } }
     internal string Summary { get { return "Cherry Studio  " + version + "     ·     " + Mode + (busy ? "     ·     正在运行" : ""); } }
     internal string Report {
         get {
@@ -197,7 +197,7 @@ internal sealed class PlusSession
     private bool Describe()
     {
         if (IsSetup) {
-            Title = busy ? "请先退出 Cherry Studio" : kind == "old" ? "升级到增强版 V3.5.7" : "安装 Cherry Studio 增强版 V3.5.7";
+            Title = busy ? "请先退出 Cherry Studio" : kind == "old" ? "升级到增强版 V3.6.0" : "安装 Cherry Studio 增强版 V3.6.0";
             Detail = busy ? "请先保存工作，从系统托盘完全退出 Cherry Studio，再点“重新检查”。安装器不会关闭正在运行的会话。" :
                 "此为非官方增强。将先备份官方原件或验证已有备份，再应用增强并打开程序。\r\n\r\n" +
                 "启动器位置  %LOCALAPPDATA%\\CherryRetry\\CherryPlus.exe\r\n" +
@@ -300,7 +300,7 @@ internal sealed class PlusSession
                 string area = Module(e.Message);
                 string solution = restoring || area == "备份" ? "还原需要同一版本且完整的备份。建议用官方安装包修复，原文件已保留。" :
                     "已保留当前程序。选择“直接打开并记住”后，这一版不再提示。更新后会自动重查，也可按住 Shift 双击快捷方式重新检查。";
-                if (IsSetup && area != "备份") solution = "仅支持已验证的官方 Windows 2.2.8 x64 版本。请确认安装完整，或使用相应版本的增强启动器。";
+                if (IsSetup && area != "备份") solution = "仅支持已验证的官方 Windows 2.2.10 x64 版本。请确认安装完整，或使用相应版本的增强启动器。";
                 if (area == "启动器") solution = "无法确认固定目录中的文件或桌面入口。请检查 %LOCALAPPDATA%\\CherryRetry 内的同名文件及桌面权限。不会覆盖无法识别的启动器。";
                 else if (CanRestore && !restoring && !IsSetup) solution = "保留现有增强版，可直接打开。复制诊断信息可帮助适配新版，或还原同版本原件。";
                 if (direct && !IsSetup && area != "备份" && area != "启动器") solution = "已保留当前程序和直接启动选择。请在官方更新结束后重新检查，或使用与此版本匹配的启动器。";
@@ -337,7 +337,7 @@ internal sealed class PlusPanel : Form
     {
         session = model;
         SuspendLayout();
-        Text = "Cherry Studio 增强版 V3.5.7";
+        Text = "Cherry Studio 增强版 V3.6.0";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterScreen;
         MaximizeBox = false; MinimizeBox = false;
