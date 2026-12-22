@@ -2,23 +2,24 @@
 
 <p align="center"><a href="README.md">简体中文</a>　·　<strong>English</strong>　·　<a href="CHANGELOG.md">Changelog</a>　·　<a href="BUILD.md">Build &amp; verification</a></p>
 
-# CherryPlus 3.6.0 · Let the request finish.
+# CherryPlus 3.6.1 · Let the request finish.
 
-**Enhancement author and maintainer: [TUR1412](https://github.com/TUR1412)** · [v3.6.0 source](https://github.com/TUR1412/CherryPlus/tree/v3.6.0) · [Source work in CherryProMax](https://github.com/TUR1412/CherryProMax)
+**Enhancement author and maintainer: [TUR1412](https://github.com/TUR1412)** · [v3.6.1 source](https://github.com/TUR1412/CherryPlus/tree/v3.6.1) · [Source work in CherryProMax](https://github.com/TUR1412/CherryProMax)
 
 An agent has completed ten steps. On the next one, the model stream cuts out. **You shouldn't have to resubmit the whole task for one missing answer.** Where replay is safe, CherryPlus withdraws the draft and retries the current model step from committed context. When a decision needs your input, it stops and tells you why.
 
-**[Download CherryPlus.exe · Windows x64](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.6.0/CherryPlus.exe)**　/　[SHA-256](SHA256SUMS)　/　[Installation](#installation-and-restore)　/　[Report a problem](https://github.com/TUR1412/CherryPlus/issues)
+**[Download CherryPlus.exe · Windows x64](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.6.1/CherryPlus.exe)**　/　[SHA-256](SHA256SUMS)　/　[Installation](#installation-and-restore)　/　[Report a problem](https://github.com/TUR1412/CherryPlus/issues)
 
 > [!IMPORTANT]
 > Only the verified **Cherry Studio 2.2.10 · Windows x64** build is supported. This unofficial, unsigned launcher backs up and patches the installed `resources/app.asar`. It is not a plugin and does not include the full application. Other versions, platforms and unrecognized third-party modifications are unsupported.
 
-## What's new in 3.6.0
+## What's new in 3.6.1
 
-- One **Unlimited retries** switch covers interrupted streams, empty replies, idle timeouts and fast recovery. Turn it off to return to the native retry budget. Retries may cost extra.
+- **Recover temporary quota misreports.** If a site encodes a transient failure as `billing_error / insufficient_quota`, retry no sooner than every 60 seconds and honor any longer provider cooldown. A single key is not auto-disabled for this response; multi-key handling retains the existing credential verdict and auto-disable setting. Explicit hard billing limits, provider no-retry instructions and permission or safety refusals still stop.
+- One **Unlimited retries** switch covers recoverable errors, interrupted streams, empty replies, idle timeouts and fast recovery. Turn it off to return to the native retry budget. Retries may cost extra.
 - Changing models stays local to the conversation. Long Agent replies retain their order after completion or recovery; previews after a user interruption follow that input.
 - Compact key and protocol panels support keyboard focus and reduced motion. Existing settings are preserved. New setups do not automatically disable flagged keys by default.
-- Model and key checks stay native. No added probes or key export. For 2.2.8, use the [previous release](https://github.com/TUR1412/CherryPlus/tree/v3.5.7) instead.
+- Manual selected-model chat checks also use the transient retry rules, with a per-check timeout. No batch probes, background health probes or key export. For 2.2.8, use the [previous release](https://github.com/TUR1412/CherryPlus/tree/v3.5.7) instead.
 
 ## Use one key or switch to a group
 
@@ -34,7 +35,7 @@ Go to **Settings → Model services → Choose a provider → API key management
 > [!TIP]
 > If one provider reports an incorrect balance, turn on **余额不足仅提醒** (Balance alerts only) for that provider. New balance reports appear under **余额待核实** without a fault flag or automatic disablement. This setting is off by default and saved per provider. Global auto-disable stays available.
 
-[Full changelog](CHANGELOG.md) · [Compare versions](https://github.com/TUR1412/CherryPlus/compare/v3.5.7...v3.6.0)
+[Full changelog](CHANGELOG.md) · [Compare versions](https://github.com/TUR1412/CherryPlus/compare/v3.6.0...v3.6.1)
 
 ## One model step, five attempts
 
@@ -54,7 +55,7 @@ Go to **Settings → Model services → Choose a provider → API key management
    ```
 
    ```text
-   dc6c024e41c0b6c06b11bc1a85c23ca27de51e445bcde3674136e61b22a7ac80
+   fcd3b8a9c8e56141c62d6538b1a6ae53f754dc7bc08d87e68c2949124d20264a
    ```
 
 2. Save your work and **exit Cherry Studio from the system tray**. Open the EXE, check the version and select **一键安装并打开** (Install and open). The launcher checks the stock files or this release and its backup, then creates or reuses a desktop shortcut. Cancelling setup leaves the app unchanged.
@@ -70,6 +71,7 @@ Go to **Settings → Model services → Choose a provider → API key management
 | Recoverable 5xx, capacity or network failure | Fast recovery and provider-directed waits share one switch. Backoff settings still apply. |
 | Incomplete, stalled or empty output | Withdraw the draft and retry the current model step when safe. Set the idle threshold to 1, 3, 5 or 10 minutes (default 5). Heartbeats do not reset it. A length or safety stop is not an empty reply. |
 | Multiple saved keys | For repeated transient failures, an eligible entry on the same route may take over. Changes to the saved list are checked before dispatch. Configured fallback models remain subject to capability and tool-route constraints. |
+| `billing_error / insufficient_quota` misreport | Wait at least 60 seconds before retrying and honor longer provider cooldowns. Do not flag a shared or unscoped quota error. Explicit hard billing limits still stop. A definite key-level balance result in a multi-key pool keeps the existing management setting. |
 | HTTP 429 | Respect the provider's cooldown. Throttling alone does not flag a key or justify switching credentials early. |
 | Invalid key or hard refusal | Stop replay. Marking an invalid credential requires three independent failures in one hour. Hard billing limits, bans, safety and permission refusals do not trigger rotation. |
 

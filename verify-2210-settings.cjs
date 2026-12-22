@@ -81,7 +81,7 @@ async function settings(){
   const finite=jsx('finite',{}),pane=(language='zh-CN')=>R.draw(()=>limit({finite,language}));
   assert.equal(pane().props['data-cp360-settings'],'');
   assert.equal(nodes(pane()).filter(e=>e.tag==='switch').length,1);
-  assert.match(find(pane(),'help').props.content,/冷却.*权限.*安全.*工具.*计费/);
+  for(const word of ['冷却','权限','安全','工具','计费'])assert(find(pane(),'help').props.content.includes(word),word);
   assert.equal(find(pane(),'switch').props['aria-label'],'无限重试');
   assert.equal(find(pane('en'),'switch').props['aria-label'],'Unlimited retries');
   assert.equal(find(pane(),'details').props.open,undefined);assert.equal(find(pane(),'finite'),undefined);
@@ -113,6 +113,7 @@ async function settings(){
   assert.match(test(401,'invalid_api_key'),/停止/);
   assert.match(test(503,'content_policy_violation'),/安全拦截/);
   assert.match(test(503,'do not retry'),/不重试/);
+  assert.match(test(403,'billing_error insufficient_quota'),/60 秒.*单 Key 不自动停用/);
   assert.equal(written.length,4);R.close();
   console.log('Single switch, stock finite/image/fallback/backoff, advanced settings, offline rules and compatibility PASS');
 }

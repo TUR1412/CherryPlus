@@ -2,23 +2,24 @@
 
 <p align="center"><strong>简体中文</strong>　·　<a href="README.en.md">English</a>　·　<a href="CHANGELOG.md">更新记录</a>　·　<a href="BUILD.md">源码与验证</a></p>
 
-# CherryPlus 3.6.0　让请求有始有终。
+# CherryPlus 3.6.1　让请求有始有终。
 
-**增强版作者与维护者：[TUR1412](https://github.com/TUR1412)**　·　[v3.6.0 源码](https://github.com/TUR1412/CherryPlus/tree/v3.6.0)　·　[源码研究仓库 CherryProMax](https://github.com/TUR1412/CherryProMax)
+**增强版作者与维护者：[TUR1412](https://github.com/TUR1412)**　·　[v3.6.1 源码](https://github.com/TUR1412/CherryPlus/tree/v3.6.1)　·　[源码研究仓库 CherryProMax](https://github.com/TUR1412/CherryProMax)
 
 智能体已经执行了十几步，下一次模型响应却在半路断了。**你不应该为了这一段回答，重新发送整条任务。** CherryPlus 在可以安全重试时撤回草稿，用已提交的上下文重跑当前模型步骤。需要你判断的地方，才停下来说明原因。
 
-**[下载 CherryPlus.exe · Windows x64](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.6.0/CherryPlus.exe)**　／　[SHA-256](SHA256SUMS)　／　[安装与还原](#安装与还原)　／　[问题反馈](https://github.com/TUR1412/CherryPlus/issues)
+**[下载 CherryPlus.exe · Windows x64](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.6.1/CherryPlus.exe)**　／　[SHA-256](SHA256SUMS)　／　[安装与还原](#安装与还原)　／　[问题反馈](https://github.com/TUR1412/CherryPlus/issues)
 
 > [!IMPORTANT]
 > 只适配已核验的 **Cherry Studio 2.2.10 · Windows x64**。这是非官方、未签名的本地补丁启动器，会备份并修改 `resources/app.asar`，不是插件，也不包含完整客户端。其他版本、平台或未识别的第三方修改不在支持范围内。
 
-## 3.6.0 更新了什么？
+## 3.6.1 更新了什么？
 
-- **无限重试只留一个开关**，统一处理断流、空回复、无进展超时和快速恢复。关掉就用官方有限次重试。重复请求可能额外计费。
+- **临时额度误报也能恢复**：站点把临时故障报成 `billing_error / insufficient_quota` 时，每次至少等 60 秒再试，并服从更长的服务商冷却。单 Key 不会因此自动停用；多 Key 仍按现有的凭证判定和自动停用设置处理。明确硬性账单上限、禁止重试、权限或安全拒绝照旧停止。
+- **无限重试只留一个开关**，统一处理可恢复故障、断流、空回复、无进展超时和快速恢复。关掉就用官方有限次重试。重复请求可能额外计费。
 - **模型只在当前会话切换**，不改共享默认值。智能体多步回复在收尾和重开时保持顺序，插话后的预览也会跟在对应输入后面。
 - 密钥和协议面板适配窄窗口、键盘焦点与减少动态效果。已有选择不被覆盖，新用户默认不自动停用异常密钥。
-- 检测页使用官方实现，不新增测活或密钥导出。仍使用官方 2.2.8 的用户请看[旧版本](https://github.com/TUR1412/CherryPlus/tree/v3.5.7)。
+- 手动选中的模型对话检查也按同一临时故障规则恢复，并保留单次检查时限；不新增批量测活或密钥导出。仍使用官方 2.2.8 的用户请看[旧版本](https://github.com/TUR1412/CherryPlus/tree/v3.5.7)。
 
 ## 只用一把，或切换一组
 
@@ -34,7 +35,7 @@
 > [!TIP]
 > 某个服务商常误报余额不足？只在它的管理页打开 **余额不足仅提醒**，无需关闭全局自动停用。新提示归入「余额待核实」，不标红、不自动停用。此项默认关闭，按服务商保存。
 
-[查看完整更新日志](CHANGELOG.md) · [版本对比](https://github.com/TUR1412/CherryPlus/compare/v3.5.7...v3.6.0)
+[查看完整更新日志](CHANGELOG.md) · [版本对比](https://github.com/TUR1412/CherryPlus/compare/v3.6.0...v3.6.1)
 
 ## 一次请求，五次尝试
 
@@ -54,7 +55,7 @@
    ```
 
    ```text
-   dc6c024e41c0b6c06b11bc1a85c23ca27de51e445bcde3674136e61b22a7ac80
+   fcd3b8a9c8e56141c62d6538b1a6ae53f754dc7bc08d87e68c2949124d20264a
    ```
 
 2. 保存工作，从**系统托盘完全退出** Cherry Studio。双击下载的 EXE，确认版本后点 **一键安装并打开**。安装器会检查官方原件或本版本的补丁及其备份，创建或复用桌面入口。取消不会安装。
@@ -70,6 +71,7 @@
 | 可恢复的 5xx、服务繁忙或连接中断 | 自动快速恢复，遵守服务商指定的等待时间和退避设置。 |
 | 断流、卡住或空回复 | 安全时撤回草稿，只重试当前模型步骤。高级设置中可选 1、3、5、10 分钟，默认 5 分钟；心跳不续期。输出达到长度上限或安全拦截不算空回复。 |
 | 多把已启用密钥 | 同一路由连续出现临时故障时，可由符合条件的密钥接续。发送前复核已保存的密钥状态，备用模型仍须满足能力和工具续调约束。 |
+| `billing_error / insufficient_quota` 临时误报 | 至少等待 60 秒后重试；不因共享或范围不明的额度错误标记密钥。明确硬性账单限制停止。多 Key 的明确 Key 级余额异常仍按原管理开关处理。 |
 | HTTP 429 | 遵守服务商冷却，不因限流标红或提前切换密钥。 |
 | 密钥明确失效或服务商明确拒绝 | 停止重放。凭证无效需 1 小时内 3 次独立失败才标记，硬性账单限制、封禁、权限及安全拒绝不触发轮换。 |
 

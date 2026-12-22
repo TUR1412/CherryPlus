@@ -24,8 +24,9 @@ const noFix=()=>()=>undefined;
 const env={ai,require_ModelService:{n:service},require_Application:{n:{get:()=>cfg}},require_LoggerService:{t:{withContext:()=>logger}},DefaultPreferences:{default:{}},Date:class extends Date{static now(){return now}},
   require_ai_sdk_openai:{St:e=>String(e),N:async(ms,{abortSignal})=>{assert(ms>=0&&ms<=2147483647);delays.push(ms);if(delays.length>48)throw Error('unexpected persistent loop');now+=ms;onDelay?.();abortSignal?.throwIfAborted()}},
   chatBodyRetry:noFix,require_isPlainObject:{t:o=>o!=null&&Object.getPrototypeOf(o)===Object.prototype},reactiveMediaRetry:noFix,outputTokenRetry:noFix,insufficientCreditRetry:noFix,canRepairAutoToolChoice:()=>false,isNumberedInsufficientCredit:()=>false,responsesDeveloperRoleRetry:()=>{},logger$52:logger};
-const slice=[r('var STREAM_OPTIONS_REJECTIONS=','function normalizeAgentLanguage('),r('var isObject=e=>typeof e==','\u002clogger$67=require_LoggerService'),r('function getTerminalModelError(e)','function readHttpStatus('),r('function isCloudGenerationConflict(e)','function normalizeProviderError('),r('function resolveApiKeyFallbacks(','function buildApiKeyFallbackModels('),r('function readReplayBinding(','function getReplayEndpoint('),r('var ToolContinuationRouteError=','var logger$77='),r('function cherryRetryCodes(','var WindowType=function(')].join(';\n');
-const code=new Function(...Object.keys(env),slice+';return {wrap:createRetryableWrap,read:readRetryPolicy,resolve:resolveModelRetryPolicy,pool:cp360Candidates,plan:cherryRetryPlan,watch:cherryWatchStep,generate:cherryWatchGenerate,reason:cherryRetryReason,facts:cherryFacts,route:getPendingReplayRoute};');
+const diag=cut(rt,'function cp360DiagnosticOptions(', 'function cp360Policy(')+';\n';
+const slice=diag+[r('var STREAM_OPTIONS_REJECTIONS=','function normalizeAgentLanguage('),r('var isObject=e=>typeof e==','\u002clogger$67=require_LoggerService'),r('function getTerminalModelError(e)','function readHttpStatus('),r('function isCloudGenerationConflict(e)','function normalizeProviderError('),r('function resolveApiKeyFallbacks(','function buildApiKeyFallbackModels('),r('function readReplayBinding(','function getReplayEndpoint('),r('var ToolContinuationRouteError=','var logger$77='),r('function cherryRetryCodes(','var WindowType=function(')].join(';\n');
+const code=new Function(...Object.keys(env),slice+';return {wrap:createRetryableWrap,read:readRetryPolicy,resolve:resolveModelRetryPolicy,decide:cherryDecision,diagnostic:cp360DiagnosticOptions,pool:cp360Candidates,plan:cherryRetryPlan,watch:cherryWatchStep,generate:cherryWatchGenerate,reason:cherryRetryReason,facts:cherryFacts,route:getPendingReplayRoute};');
 const lib=code(...Object.values(env));
 const caller=new Function('a',cut(main,'function bCe(','function i1(')+';return bCe;')({or:lib.read,sr:lib.resolve,cr:a=>a});
 const reset=()=>{delays.length=events.length=bad.length=good.length=0;onDelay=undefined;deadlines.clear();rows=[];rev++};
@@ -37,6 +38,7 @@ const read=async promise=>{const stream=(await promise).stream,items=[];for awai
 const wrap=(client,extra={})=>lib.wrap({cpInteractive:true,cherryProvider:'demo',onRetryEvent:e=>events.push(e),fallbacks:[],primaryReplayRouteId:'main',retryPolicy:lib.read(),...extra})(client);
 const failThen=(e,x=ok)=>{let n=0;const fn=async()=>{if(!n++)throw e;return x};fn.n=()=>n;return fn};
 const tests=[];const test=(title,run)=>tests.push([title,run]);
+
 test('one switch, legacy flags, caller/Agent budgets, no detection or external overrides',()=>{
   const p=lib.read();assert(p.localLoop&&p.localEmpty&&p.localAtomic&&p.localFast&&!p.localIndependent&&p.local429Mode==='safe');
   for(const enabled of [true,false])for(const count of [0,3])for(const agent of [true,false]){
@@ -59,8 +61,8 @@ test('rate, Retry-After, provider cooldown with a second turn and no model switc
   deadlines.set('demo',{until:now+7133,status:429});await wrap(model(async()=>ok)).doGenerate(args());assert.equal(delays.at(-1),7133);
   const err=new API(503,'server busy',{'Retry-After':new Date(now+130000).toUTCString()});assert(lib.plan(err,1,true,false,lib.read()).delay>=129000);
 });
-test('refusal, cancellation, quota, invalid key, ambiguous tools and cloud conflicts stop before replay',async()=>{
-  for(const e of [new API(403,'permission denied'),new API(401,'invalid_api_key'),new API(402,'insufficient credit'),new API(500,'账户已封禁'),new API(429,'billing_hard_limit'),new API(429,'exhausted',{'cherry-error-code':'QUOTA_EXHAUSTED'}),new API(503,'网络安全策略屏蔽'),new API(503,'do not retry'),new API(503,'busy',{'X-Should-Retry':'false'}),new API(503,'busy',{}, {error:{should_retry:false}}),new API(409,'conflict',{'cherry-error-code':'REQUEST_OUTCOME_UNKNOWN'}),Object.assign(Error('aborted'),{name:'AbortError'}),new API(404,'route not found'),new API(400,'invalid argument'),new API(503,'content_filter'),new TypeError('invalid local state')]){
+test('refusal, explicit hard quota, invalid key, ambiguous tools and cloud conflicts stop before replay',async()=>{
+  for(const e of [new API(403,'permission denied'),new API(401,'invalid_api_key'),new API(402,'insufficient credit'),new API(500,'账户已封禁'),new API(429,'billing_hard_limit'),new API(429,'exhausted',{'cherry-error-code':'QUOTA_EXHAUSTED'}),new API(403,'billing_hard_limit_reached',{}, {error:{type:'billing_error',code:'billing_hard_limit_reached'}}),new API(503,'网络安全策略屏蔽'),new API(503,'do not retry'),new API(503,'busy',{'X-Should-Retry':'false'}),new API(503,'busy',{}, {error:{should_retry:false}}),new API(409,'conflict',{'cherry-error-code':'REQUEST_OUTCOME_UNKNOWN'}),Object.assign(Error('aborted'),{name:'AbortError'}),new API(404,'route not found'),new API(400,'invalid argument'),new API(503,'content_filter'),new TypeError('invalid local state')]){
     const fn=failThen(e);await assert.rejects(wrap(model(fn),{fallbacks:[async()=>{throw Error('fallback should not run')}]}).doGenerate(args()),err=>err===e,e.message);assert.equal(fn.n(),1);
   }
   assert.equal(delays.length,0);
@@ -143,5 +145,44 @@ test('a temporarily unavailable first fallback does not hide the next configured
   const calls=[];const make=(name,works)=>model(async()=>{calls.push(name);if(!works)throw new API(503);return ok},name);
   const m=wrap(make('p',false),{fallbacks:['a','b'].map(name=>async()=>({model:make(name,name==='b'),providerId:name,replayRouteId:name}))});
   await m.doGenerate(args());assert.deepEqual(calls,['p','p','p','a','a','a','b']);
+});
+const checkStart=main.indexOf('async checkModel(e){const p=t.n.get(`PreferenceService`)'),checkEnd=main.indexOf('async start(e){',checkStart);
+assert(checkStart>=0&&checkEnd>checkStart,'diagnostic retry call site');
+const checkDoctor=new Function('t','return ({'+main.slice(checkStart,checkEnd)+'})');
+function checkMode(enabled,continuous,minutes){const p=new Map([['chat.retry.enabled',enabled],['chat.retry.local_continuous_v1',continuous],['chat.retry.local_idle_minutes_v350',minutes]]),calls=[];const instance=checkDoctor({n:{get(name){if(name==='PreferenceService')return {get:key=>p.get(key)};if(name==='AiService')return {checkModel:(...a)=>{calls.push(a);return Promise.resolve({latency:0})}};throw Error(name)}}});return instance.checkModel('synthetic-model').then(()=>calls[0])}
+test('billing_error insufficient_quota is low-frequency recoverable without auto-pausing a single key',async()=>{
+  const e=new API(403,'账户额度已用完，请稍后重试',{}, {error:{message:'insufficient balance',type:'billing_error',code:'insufficient_quota'}});
+  const facts=lib.facts(e);assert.equal(facts.status,403);assert(facts.hardQuota);assert(require('./modules/match.cjs').cherrySoftQuota(facts));
+  assert.equal(lib.decide(e,{facts,policy:false,permanent:true},[],[],'demo'),'transient');
+  assert(lib.plan(e,1,true,false,lib.read()).delay>=60000,'billing/quota response uses a low-frequency wait');
+  let n=0;const result=await wrap(model(async()=>{if(++n<=5)throw e;return ok})).doGenerate(args());
+  assert.deepEqual(result,ok);assert.equal(n,6);assert.equal(bad.length,0);assert.equal(delays.length,5);assert(delays.every(ms=>ms>=60000));
+});
+test('key-scoped balance keeps multi-key issue and rotation behavior',async()=>{
+  rows=[{id:'primary',isEnabled:true},{id:'backup',isEnabled:true}];const receipt=issue(rows[0]);let p=0,b=0;
+  const pool=lib.pool({provider:{id:'demo'},primaryCredentialReceipt:receipt},async row=>({cpReceipt:issue(row,'matched'),cpRoute:'main',cpEndpoint:'compatible',providerId:'demo',model:model(async()=>{b++;return ok},'backup')}));
+  const e=new API(403,'API key balance is insufficient',{}, {error:{message:'API key balance is insufficient',type:'billing_error',code:'insufficient_quota'}});
+  const result=await wrap(model(async()=>{p++;throw e}),{apiKeyFallbacks:pool,cherryReceipt:receipt,cherrySelected:'compatible'}).doGenerate(args());
+  assert.deepEqual(result,ok);assert.equal(p,1);assert.equal(b,1);assert.deepEqual(bad,['balance']);assert.equal(delays.length,0);
+});
+test('diagnostic retries only with both switches and respects a bounded timeout',async()=>{
+  assert.deepEqual((await checkMode(true,true,5))[0],{uniqueModelId:'synthetic-model',timeout:600000,requestOptions:{maxRetries:3}});
+  assert.deepEqual((await checkMode(true,true,1))[0],{uniqueModelId:'synthetic-model',timeout:120000,requestOptions:{maxRetries:3}});
+  assert.deepEqual((await checkMode(true,true,10))[0],{uniqueModelId:'synthetic-model',timeout:1200000,requestOptions:{maxRetries:3}});
+  for(const option of [[false,true,5],[true,false,5]])assert.deepEqual((await checkMode(...option))[0],{uniqueModelId:'synthetic-model',timeout:15000,requestOptions:{maxRetries:0}});
+  assert.deepEqual((await checkMode(true,true,5))[1],{chatOnly:true});
+});
+test('doctor-diagnostic 503 is continuous while explicit refusal and true hard stops stop',async()=>{
+  const req=await checkMode(true,true,5),policy=lib.resolve(lib.read(),{owner:'chat',maxRetries:req[0].requestOptions.maxRetries,hasApiKeyFallbacks:false}).retryPolicy;
+  assert(policy.enabled&&policy.localLoop);let n=0;
+  const result=await wrap(model(async()=>{if(++n<=8)throw new API(503,'Server Error: Please try again later');return ok}),{retryPolicy:policy}).doGenerate(args());
+  assert.deepEqual(result,ok);assert.equal(n,9);assert.equal(delays.length,8);
+  for(const error of [new API(503,'Server Error: Try again',{ 'x-should-retry':'false' }),new API(403,'permission denied'),new API(403,'temporary quota response',{ 'x-should-retry':'false' },{error:{type:'billing_error',code:'insufficient_quota'}}),new API(451,'safety refusal')]){let count=0;const failing=async()=>{count++;throw error};await assert.rejects(wrap(model(failing),{retryPolicy:policy}).doGenerate(args()));assert.equal(count,1)}
+});
+test('provider cooldown is observed for same-target recovery but does not delay a different-provider fallback',async()=>{
+  const p=lib.resolve(lib.read(),{owner:'chat',maxRetries:3,hasApiKeyFallbacks:false}).retryPolicy;let n=0,backup=0;
+  const other=async()=>({providerId:'other-provider',replayRouteId:'other-route',model:model(async()=>{backup++;return ok},'other-model')});
+  const result=await wrap(model(async()=>{if(++n<=3)throw new API(503,'temporary',{ 'retry-after':'90' });return ok}),{retryPolicy:p,fallbacks:[other]}).doGenerate(args());
+  assert.deepEqual(result,ok);assert.equal(n,3);assert.equal(backup,1);assert.equal(delays.length,3);assert(delays.every(ms=>ms>=90000));
 });
 (async()=>{let failures=0;for(const [name,run]of tests){reset();try{await run();console.log('PASS',name)}catch(e){failures++;console.error('FAIL',name,String(e.stack).slice(0,640))}}assert.equal(failures,0)})().catch(e=>{console.error(e.message);process.exitCode=1});

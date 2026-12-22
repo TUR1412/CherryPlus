@@ -1,6 +1,11 @@
 'use strict';
 // 2.2.10: attach to the native AI SDK wrapper, not the tool loop. Keep the
 // current release's request repairs, attachment filters, accounting and model bindings.
+function cp360DiagnosticOptions(prefs){
+  const enabled=prefs.get('chat.retry.enabled')===true&&prefs.get('chat.retry.local_continuous_v1')===true;
+  const idle=[1,3,5,10].includes(prefs.get('chat.retry.local_idle_minutes_v350'))?prefs.get('chat.retry.local_idle_minutes_v350'):5;
+  return enabled?{maxRetries:3,timeout:idle*120000}:{maxRetries:0,timeout:15000};
+}
 function cp360Policy(prefs) {
   const active=prefs.get('chat.retry.enabled')===true && prefs.get('chat.retry.local_continuous_v1')===true;
   return {localLoop:active,localFast:active,localAtomic:active,localEmpty:active,local429Mode:'safe',localIndependent:false,
@@ -137,13 +142,15 @@ async function cp360Turn({options,model,params,events,repairs,alternates,models,
     const failure=cherryFailure(failed.error),err=failure.error,facts=failure.facts;
     const slot=slots.get(failed.model);if(!slot)return;
     const stale=cherryStale.slots?.has(err)===true;
+    let retryQuota=false,verdict;const multiKey=(input.cherryTotal??input.length+1)>1;
     if(!stale){
       if(cherryLockedFailure(failed.error)||isCloudGenerationConflict(err)||isCloudQuotaExhausted(err)||facts.noRetry||failure.policy||err?.errorSource==='local')return;
       const decision=cherryDecision(err,failure,cfg.localCodes,cfg.localRules,slot.actual);
       if(['stop','abort','path','policy'].includes(decision))return;
-      const verdict=cherryKeyVerdict(failure);
-      if(verdict&&slot.ticket)health?.fail(slot.ticket,verdict,facts.status);
-      if(verdict||facts.denied||facts.accountState||facts.nested401||facts.untrustedCause||facts.relay||facts.hardQuota)return;
+      verdict=cherryKeyVerdict(failure);const balanceKey=verdict==='balance';
+      retryQuota=cherrySoftQuota(facts)||balanceKey;
+      if(verdict&&slot.ticket&&(!balanceKey||multiKey))health?.fail(slot.ticket,verdict,facts.status);
+      if(verdict&&!balanceKey||facts.denied||facts.accountState||facts.nested401||facts.untrustedCause||facts.relay||facts.hardQuota&&!retryQuota)return;
       // An interrupted response does not prove a provider-executed tool did not run.
       if(remoteTools&&(!facts.status||facts.status>=500||facts.status===408))return;
       if(!readRetryPolicy().localLoop)return;
@@ -158,15 +165,16 @@ async function cp360Turn({options,model,params,events,repairs,alternates,models,
           }
         }
       }
-      if(!cherryShouldRetry(decision)||facts.status===401||facts.status===402||facts.status===403||facts.status===451)return;
+      if(!cherryShouldRetry(decision)||facts.status===401||facts.status===402&&!retryQuota||facts.status===403&&!retryQuota||facts.status===451)return;
       if(facts.status===409||[400,422].includes(facts.status)&&decision==='transient'){
         if(!cherryBusy(facts)&&!facts.nestedRate)return;
-      }else if(facts.status>=400&&facts.status<500&&![404,408,425,429].includes(facts.status)&&!['capacity','model','custom'].includes(decision))return;
+      }else if(facts.status>=400&&facts.status<500&&![404,408,425,429].includes(facts.status)&&!['capacity','model','custom'].includes(decision)&&!retryQuota)return;
       if(!facts.status&&err?.isRetryable===false&&!facts.transport&&!cherryBusy(facts))return;
       if(err instanceof TypeError&&!facts.transport&&!cherryBusy(facts)||err instanceof ReferenceError||err instanceof SyntaxError||err instanceof RangeError)return;
     }
     if(stale&&(bound||slot.cross||!live))return;
-    const wait=stale?{delay:0,kind:'safe'}:cherryRetryPlan(err,++attempt,cfg.backoffEnabled,false,cfg);
+    const normalWait=stale?{delay:0,kind:'safe'}:cherryRetryPlan(err,++attempt,cfg.backoffEnabled,false,cfg);
+    let wait=normalWait;
     if(wait.delay==null||signal?.aborted)return;
     if(!stale){modelAttempt++;streak=previous===slot.pos?streak+1:1}
     previous=slot.pos;
@@ -174,9 +182,26 @@ async function cp360Turn({options,model,params,events,repairs,alternates,models,
       signalPlan(failure,wait.delay,wait.kind,slot.pos,next.pos);
       return {model:newModel,options:change??failed.options,maxAttempts:Infinity,delay:wait.delay,backoffFactor:1};
     };
-    // No key hopping for a rate limit, billing response, provider hold or
+    // A key-scoped balance failure follows the existing multi-key health and
+    // rotation policy. A single key is never auto-paused for this response.
+    if(verdict==='balance'&&multiKey&&!bound&&!slot.cross){
+      const view=live?.refresh(),next=view?.positions(slot.pos,false)??Array.from({length:input.length},(_,i)=>(slot.pos+i+1)%(input.length+1));
+      for(const pos of next){
+        if(signal?.aborted)return;
+        if(pos===slot.pos)continue;
+        if(pos===0){if(current(options.cherryReceipt)){wait={...normalWait,delay:0,kind:'safe'};return schedule({pos},activate({pos}))}continue}
+        const resolve=view?view.resolvers.get(pos):input[pos-1];if(!resolve)continue;
+        const alt=await resolve();if(!alt||!current(alt.cpReceipt)||alt.cpReceipt?.id!==(view?view.ids.get(pos):input.cherryIds?.[pos]))continue;
+        if(options.primaryReplayRouteId&&options.primaryReplayRouteId!==alt.cpRoute||options.cherrySelected&&options.cherrySelected!==alt.cpEndpoint)continue;
+        const target={pos,fallback:alt};wait={...normalWait,delay:0,kind:'safe'};return schedule(target,activate(target),alt.options);
+      }
+      wait=normalWait;
+      if(!retryQuota||!current(options.cherryReceipt))return;
+    }
+    // No key hopping for shared limits, non-balance billing responses,
+    // provider holds or pinned tool calls.
     // pinned tool call. Only transient server faults rotate after 3 failures.
-    if(!bound&&!slot.cross&&(stale||streak>=3 && (modelAttempt<cfg.maxAttempts||alternateIndex>=models.length)&&!wait.rate&&!wait.shared&&!wait.sharedRate&&!facts.sharedBilling&&
+    if(!bound&&!slot.cross&&!retryQuota&&(stale||streak>=3 && (modelAttempt<cfg.maxAttempts||alternateIndex>=models.length)&&!wait.rate&&!wait.shared&&!wait.sharedRate&&!facts.sharedBilling&&
       !facts.hardQuota&&(facts.transport||facts.status>=500||cherryBusy(facts)))){
       const view=live?.refresh(), next=view?.positions(slot.pos,stale)??Array.from({length:alternates.length},(_,i)=>(slot.pos+i+1)%(alternates.length+1));
       for(const pos of next){
@@ -191,7 +216,7 @@ async function cp360Turn({options,model,params,events,repairs,alternates,models,
       }
       if(stale)throw cherryLocked('当前密钥已变化，请重新选择后发送。');
     }
-    if(!bound&&!wait.rate&&!wait.shared&&!wait.sharedRate&&!facts.sharedBilling&&modelAttempt>=cfg.maxAttempts){
+    if(!bound&&!retryQuota&&!wait.rate&&!wait.shared&&!wait.sharedRate&&!facts.sharedBilling&&modelAttempt>=cfg.maxAttempts){
       while(alternateIndex<models.length){
         signal?.throwIfAborted();const alt=await models[alternateIndex++]();if(!alt||!current(alt.cpReceipt))continue;
         const pinned=getPendingReplayRoute(params.prompt,{targetRequiresPlainReasoning:alt.requiresPlainReasoning??true});
@@ -209,7 +234,7 @@ async function cp360Turn({options,model,params,events,repairs,alternates,models,
 }
 
 function runtimeHelpers(){
-  const list=[...require('./retry.cjs').recoveryHelpers(),cp360Policy,cp360Candidates,cp360Passive,cp360RetryProgress,cp360Turn];
+  const list=[...require('./retry.cjs').recoveryHelpers(),cp360DiagnosticOptions,cp360Policy,cp360Candidates,cp360Passive,cp360RetryProgress,cp360Turn];
   if(list.some(x=>typeof x!=='function'))throw Error('Invalid runtime dependency');
   return list.filter(f=>!['cherryResume','cherrySignal','cherryRulePreview','cherryPool401','cherryPiCategory','cherryWireHint'].includes(f.name)).map(f=>f.toString()).join('\n').replaceAll('require_ModelService.providerService','require_ModelService.n').replaceAll('require_ai_sdk_openai.delay','require_ai_sdk_openai.N');
 }
@@ -247,8 +272,8 @@ function apply(ctx){
       'await require_ai_sdk_openai.N(g,{abortSignal:dCall.abortSignal}),this.currentModel=p.model');
     return code;
   });
-  ctx.change('out/main/main.js','官方调用与重试进度',(code,once)=>{
-    const edit=(a,b)=>{code=once(code,a,b)};
+  ctx.change('out/main/main.js','官方调用、模型诊断与重试进度',(code,once)=>{
+    const edit=(a,b)=>{code=once(code,a,b);};
     const streaming='a.ur({request:e,provider:h,model:g,assistant:_,signal:t,extraFeatures:n,primaryCredentialReceipt:u,createUsagePlugin:t=>L_(()=>qs({...S(),credentialReceipt:t}),e.usageContext?.recordInvocation)})';
     const generated='a.ur({request:e,provider:_,model:v,assistant:y,signal:i,extraFeatures:t,primaryCredentialReceipt:f,createUsagePlugin:e=>L_(()=>qs({...S(),credentialReceipt:e}))})';
     for(const marker of [streaming,generated,'a=require("./streamManager-','{onModelTransportFailure:e=>{r=e}}'])if(!code.includes(marker))throw Error('2.2.10 dispatch entry changed');
@@ -263,6 +288,8 @@ function apply(ctx){
       'E=e.contextOwner===`caller`?bCe(e,void 0,false,()=>({cpInteractive:true,primaryReplayRouteId:d,primaryRequiresPlainReasoning:a.Gi(u,v),cherryProvider:_.id,cherrySelected:u,cherryReceipt:f,apiKeyFallbacks:'+generated+',onFallbackActivated:q=>{w=q.repairToolCall??g.repairToolCall},onPrimaryActivated:()=>{w=g.repairToolCall}})):void 0,D=E?0:g.maxRetries;');
     edit('this.retryStatus=e.state===`retrying`?e:void 0,this.publish(this.view)','this.retryStatus=e.state===`settled`?void 0:e,this.publish(this.view)');
     edit('f=n.state===`retrying`,e.agentContext?.onRetryEvent?.(n)','f=n.state!==`settled`,e.agentContext?.onRetryEvent?.(n)');
+    const diagnostic='async checkModel(e){return t.n.get(`AiService`).checkModel({uniqueModelId:e,timeout:15e3,requestOptions:{maxRetries:0}},{chatOnly:!0})}';
+    edit(diagnostic,'async checkModel(e){const p=t.n.get(`PreferenceService`),i=p.get(`chat.retry.enabled`)===!0&&p.get(`chat.retry.local_continuous_v1`)===!0,n=p.get(`chat.retry.local_idle_minutes_v350`),m=[1,3,5,10].includes(n)?n:5;return t.n.get(`AiService`).checkModel({uniqueModelId:e,timeout:i?Math.min(1200e3,Math.max(120e3,m*120e3)):15e3,requestOptions:{maxRetries:i?3:0}},{chatOnly:!0})}');
     // Keep official transport handling when Plus is off. A protected SDK
     // turn already made its own retry decision: never replay a second time.
     edit('let i=e.requestOptions?.onModelTransportFailure,o=i&&(e=>{if(r.aborted)return;',

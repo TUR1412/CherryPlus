@@ -2,6 +2,26 @@
 
 [简体中文](README.md) · [English](README.en.md) · [Build & verification](BUILD.md)
 
+## 3.6.1 — Windows x64 · Cherry Studio 2.2.10
+
+### 中文 · 临时额度误报进入安全恢复
+
+- **误报可重试**：遇到网关把临时故障包装为 `billing_error / insufficient_quota` 的 402/403/429 响应时，纳入「无限重试」。同一模型和服务商保持不变，至少等待 60 秒；服务商给出更长的 `Retry-After` 或冷却时间时，等待更久。不会因此改用其他模型绕过限制。
+- **密钥不误停**：共享或范围不明的额度错误不标记密钥。单 Key 遇到余额/额度误报不自动停用。只有明确归属于单把 Key 的余额异常，在多 Key 情况下才沿用原有标记及自动停用设置。
+- **硬边界仍有效**：明确硬性账单/消费上限、服务商明确禁止重试、权限或安全拒绝、用户取消及可能已执行的工具操作仍停止。重试可能额外计费。
+- **模型检查**：用户主动选定模型的对话检查也接入同一临时故障规则，在开关关闭时保持原版行为；保留检查自身超时，不扩展到批量测活或后台探测。
+- **升级与验证**：仅适配 Cherry Studio 2.2.10 Windows x64，可从已识别的 3.6.0 原子升级并回滚。六组离线回归、合成额度误报/硬停止/取消/多 Key 场景、干净构建及旧版启动器升级和逐字节还原测试通过。没有真实凭证或在线服务探测。
+
+### English · Retry transient quota misreports safely
+
+- **Recover transient misreports.** Include 402/403/429 responses that wrap a temporary gateway failure as `billing_error / insufficient_quota` in **Unlimited retries**. Keep the selected model and provider; wait at least 60 seconds and honor any longer `Retry-After` or provider cooldown. Do not switch models to evade a limit.
+- **Do not disable a healthy single key.** Shared or unscoped quota errors do not flag keys. A single-key balance/quota misreport never auto-disables that key. In a multi-key pool, only a clearly key-scoped balance result follows the existing flagging and auto-disable setting.
+- **Keep hard stops.** Explicit hard billing/spend limits, provider no-retry instructions, permission or safety refusals, user cancellation and potentially executed tools still stop. Retries may incur additional charges.
+- **Manual model checks.** A user-selected chat check uses the same transient classification when enabled and keeps the stock behavior when disabled. Its own timeout remains; no batch or background probes were added.
+- **Upgrade and validation.** Targets Cherry Studio 2.2.10 for Windows x64 and supports a verified 3.6.0 upgrade and rollback. Six offline regression suites, synthetic quota/refusal/cancellation/multi-key cases, a clean build and the previous-launcher upgrade plus byte-for-byte restore checks passed. No live credentials or provider probes were used.
+
+[Download](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.6.1/CherryPlus.exe) · [SHA-256](https://github.com/TUR1412/CherryPlus/blob/v3.6.1/SHA256SUMS) · [Source](https://github.com/TUR1412/CherryPlus/tree/v3.6.1) · [Compare](https://github.com/TUR1412/CherryPlus/compare/v3.6.0...v3.6.1)
+
 ## 3.6.0 — Windows x64 · Cherry Studio 2.2.10
 
 ### 中文 · 更新官方客户端后，先确认版本

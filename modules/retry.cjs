@@ -66,11 +66,11 @@ function cherryRouteMessage(error,configured){
 }
 function cherryRetryPlan(err,attempt,backoff,failedKey=false,cfg={}){
   const now=Date.now(),facts=cherryFacts(err),timing=cherryRetryTiming(err,facts,now);
-  const shared=cherrySharedQuota(facts),rate=facts.status===429||facts.nestedRate;
-  const fast=cfg.localLoop===true&&!shared&&!failedKey&&cherryFastMode(facts,cfg);
+  const shared=cherrySharedQuota(facts),rate=facts.status===429||facts.nestedRate,softQuota=cherrySoftQuota(facts)||cherryBalanceFallback(facts);
+  const fast=cfg.localLoop===true&&!shared&&!softQuota&&!failedKey&&cherryFastMode(facts,cfg);
   const base=fast?cherryFastDelay(attempt,backoff,rate):backoff?Math.min(60000,3000*2**Math.min(5,attempt)):3000;
-  const local=failedKey?0:shared?30000:timing.floor>0&&!fast?3000:base;
-  const floor=shared?Math.max(30000,timing.floor):timing.floor;
+  const local=failedKey?0:shared?30000:softQuota?60000:timing.floor>0&&!fast?3000:base;
+  const floor=shared?Math.max(30000,timing.floor):softQuota?Math.max(60000,timing.floor):timing.floor;
   const independent=!shared&&timing.keyOnly&&floor>0&&(failedKey&&cherryBalanceFallback(facts)||cfg.localLoop&&rate&&cfg.localIndependent===true&&cherryFastEligible(facts));
   const wait=Math.max(local,floor);
   const delay=Number.isFinite(wait)&&wait<=2147483647?Math.ceil(wait):null;

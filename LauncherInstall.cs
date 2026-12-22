@@ -7,6 +7,7 @@ using System.Text;
 // Only the interactive external launcher constructs this transaction. The paths are never CLI inputs.
 internal sealed class LauncherInstall : IDisposable
 {
+    private const string Released360 = "dc6c024e41c0b6c06b11bc1a85c23ca27de51e445bcde3674136e61b22a7ac80";
     private const string Released358 = "23d05b022c3e71e85af6c19dace1d277dca3bcea667c4c6038e94616a51e0ded";
     private const string Released357 = "a632defd7176e6c0893b1cd4490de7481ca8929a58747587da35a006f25c3892";
     private const string Released356 = "1722f51dec9ff1a312446b9a7ac8e3ad6ccf775c963533d2bc4e9e79a9926363";
@@ -62,7 +63,7 @@ internal sealed class LauncherInstall : IDisposable
         installedHash = PatchEngine.HashFile(source);
         previousHash = Existing(destination);
         // A similar file name, icon or version string is not proof of ownership.
-        Require(previousHash == null || previousHash == installedHash || previousHash == Released358 || previousHash == Released357 || previousHash == Released356 || previousHash == Released355 || previousHash == Released354 || previousHash == Released353 || previousHash == Released352 || previousHash == Released351 || previousHash == Released350 || previousHash == Preview350B || previousHash == Preview350A || previousHash == Old349 || previousHash == Old348 || previousHash == Old347 || previousHash == Old346 || previousHash == Old345 || previousHash == Old3);
+        Require(previousHash == null || previousHash == installedHash || previousHash == Released360 || previousHash == Released358 || previousHash == Released357 || previousHash == Released356 || previousHash == Released355 || previousHash == Released354 || previousHash == Released353 || previousHash == Released352 || previousHash == Released351 || previousHash == Released350 || previousHash == Preview350B || previousHash == Preview350A || previousHash == Old349 || previousHash == Old348 || previousHash == Old347 || previousHash == Old346 || previousHash == Old345 || previousHash == Old3);
         if (previousHash != null && previousHash != installedHash) {
             string legacy = Path.Combine(root, "legacy");
             PatchEngine.CheckPath(legacy, true);

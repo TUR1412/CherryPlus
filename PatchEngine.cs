@@ -8,12 +8,14 @@ using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 
 public static partial class PatchEngine {
-    public const string Revision = "cherry-local-3.6.0";
+    public const string Revision = "cherry-local-3.6.1";
     internal const string Version = "2.2.10";
     // The only supported official Windows x64 executable and ASAR pair.
     internal const string Stock = "2eb4202e7922fc39f510ba9f9e54d360494638550dae7cfe9df027b64f85784a";
     const string Host = "3161d7395fff621cc10bb60861adbf17695e6ffd66780599ddcd2792aad06f22";
-    static readonly Dictionary<string,string> LegacyRevisions = new Dictionary<string,string>(StringComparer.Ordinal); // No compatible prior 2.2.10 archive.
+    static readonly Dictionary<string,string> LegacyRevisions = new Dictionary<string,string>(StringComparer.Ordinal) {
+        {"561c09a6297c7765a48ab27ff92c9727db0fab8bb69cf1d69f65d30c5c1f888f","cherry-local-3.6.0"}
+    };
     public sealed class Receipt {
         public string stock {get;set;}
         public string patched {get;set;}

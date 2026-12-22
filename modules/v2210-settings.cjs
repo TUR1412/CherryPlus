@@ -43,6 +43,7 @@ function cherryRulePreview(rows,p,status,text,codes){
   if(verdict==='policy'||verdict==='abort')return '停止 · 安全拦截或取消';
   if(body.facts.noRetry)return '停止 · 服务商明确要求不重试';
   if(verdict==='stop')return '停止 · 命中停止规则';
+  if(cherrySoftQuota(body.facts))return '等待后重试 · billing_error / insufficient_quota 按临时故障处理，至少间隔 60 秒；单 Key 不自动停用';
   if(body.facts.denied||[401,403,407,451].includes(status))return '停止 · 认证或权限受限';
   if(!cherryShouldRetry(verdict))return '不持续重试 · 请求受限或未匹配';
   if(status===429||body.facts.nestedRate||verdict==='shared-quota')return '等待后重试 · 遵守服务商冷却';
@@ -58,7 +59,7 @@ function CherryRetryLimit({language,finite}){
   const [failed,setFailed]=import_react.useState(false);
   const zh=/^(zh|auto|system)/i.test(language||'zh');
   const label=zh?'无限重试':'Unlimited retries';
-  const hint=zh?'临时故障自动快速重试，断流或空回复时自动恢复。遵守服务商冷却，明确凭证失效、权限或安全拒绝时停止，避免重复执行工具。重试可能重复计费。':'Automatically retry transient errors and recover interrupted or empty replies. Respect provider cooldowns. Stop on invalid credentials, permission or safety refusals and avoid repeating tools. Retries may incur additional charges.';
+  const hint=zh?'普通请求与手动模型检查中的临时故障都会自动快速重试；站点将临时额度异常报为 billing_error / insufficient_quota 时按低频恢复（至少间隔 60 秒），单 Key 不自动停用；明确硬性账单上限、服务商禁止重试、权限/安全拒绝或工具副作用不明仍停止。断流或空回复只恢复当前安全步骤，遵守服务商冷却并提示可能额外计费。手动检查最多等待至无进展超时的两倍。':'Automatically retry transient errors in regular requests and manual model checks. Treat site-reported billing_error / insufficient_quota as low-frequency recovery (at least 60 s); never auto-pause a single key for it. Explicit hard billing limits, provider no-retry instructions, permission/safety refusals and uncertain tool side effects still stop. Recover only safe interrupted or empty steps, honor cooldowns and warn retries may incur charges. Manual checks stop at up to twice the idle timeout.';
   const idleLabel=zh?'无进展超时':'Idle timeout';
   const options=[1,3,5,10];
   const on=enabled===true;
@@ -91,7 +92,7 @@ function settingsSource(){
   rules=adapt(rules,'429 · 临时限流 → 等待后轮询','429 · 临时限流 → 遵守冷却后重试');
   rules=adapt(rules,'401 · 明确密钥无效 → 1 小时内独立失败 3 次后标记','401 · 明确凭证无效 → 停止重试');
   const helpers=[cherryRetryCodes,CherryRetryCodesField,cherryBaseFailure,cherryVerdictText,
-    match.cherryAuthEvidence,match.cherryFacts,match.cherryTextRule,match.cherryBillingStop,match.cherryToolRoute,
+    match.cherryAuthEvidence,match.cherryFacts,match.cherryTextRule,match.cherryBillingStop,match.cherrySoftQuota,match.cherryToolRoute,
     match.cherryBalanceFallback,match.cherrySharedQuota,match.cherryRateHardLimit,match.cherryGatewayEvidence,
     match.cherryCpuLoad,match.cherryBusy,match.cherryDecision,match.cherryShouldRetry,cherryRulePreview,rules,CherryRetryLimit];
   // Bind at module scope, before Ne's local variables can shadow imports.

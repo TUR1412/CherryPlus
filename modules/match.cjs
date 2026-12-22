@@ -98,6 +98,14 @@ function cherryRateHardLimit(f){
 function cherryBillingStop(f){
   return /\b(?:enforced_spend_limit_reached|billing_hard_limit_reached|billing_(?:disabled|inactive|not_active|suspended)|payment_required|invalid_payment_method|subscription_(?:expired|cancelled)|(?:account|project|organization|workspace)_spend_limit_(?:reached|exceeded))\b|\b(?:payment required|billing (?:account )?(?:disabled|not active|suspended)|invalid payment method|subscription (?:expired|cancelled))\b|欠费|订阅已过期|账单已停用/.test(f.text);
 }
+// Some gateways transiently encode a temporary balance/quota response as
+// billing_error / insufficient_quota. Keep explicit provider stops terminal.
+function cherrySoftQuota(f){
+  if(!f||![402,403,429].includes(f.status)||f.noRetry||f.denied||f.untrustedCause||f.nested401||f.relay||f.quoted||f.sharedBilling||cherryBillingStop(f))return false;
+  if(/\b(?:enforced_spend_limit_reached|billing_hard_limit_reached|insufficient_balance|(?:account|project|organization|workspace)_(?:spend|budget|billing)_limit_(?:reached|exceeded)|quota_exceeded_for_(?:account|project|organization|workspace))\b/.test(f.structured+' '+f.text))return false;
+  const source=f.structured+' '+f.text;
+  return /\bbilling_error\b/.test(source)&&/\binsufficient_quota\b/.test(source);
+}
 function cherryScopedRate(f){
   return (f.status===429||f.nestedRate)&&(f.sharedBilling||/\b(?:shared|organization|project|global|workspace|tenant)\b|共享|整个项目|全局/.test(f.text));
 }
@@ -243,6 +251,7 @@ function cherryDecision(err,body,codes,rows,p){
   const gateway=cherryGatewayEvidence(facts);
   if(facts.relay||/\b(?:invalid_argument|failed_precondition|permission_error|authentication_error|unauthenticated|request_too_large|invalid_parameter|context_length_exceeded|endpoint_disabled|misalignment_policy_violation|certificate_verify_failed|err_cert_authority_invalid|cert_has_expired|err_too_many_redirects)\b/.test(facts.structured)||/certificate verify failed|certificate has expired|self[- ]signed certificate|too many redirects/.test(text))return 'terminal';
   if(cherryBillingStop(facts))return 'terminal';
+  if(cherrySoftQuota(facts))return 'transient';
   if(cherryToolRoute(facts))return 'tool-route';
   if(cherrySharedQuota(facts))return 'shared-quota';
   if(facts.hardQuota||cherryBalanceFallback(facts)||(status===429&&cherryRateHardLimit(facts)))return 'terminal';
@@ -294,4 +303,4 @@ function cherryRulePreview(rows,p,status,text,codes,balanceProviders){
   if(cherryShouldRetry(d))return (status===429?'等待后轮询':'等待后重试')+' · '+({capacity:'请求缓冲区已满',transport:'传输中断',model:'模型或渠道不可用',custom:'命中自定义规则',transient:'默认重试规则'})[d];
   return '不持续重试 · '+(d==='terminal'?'权限、额度或请求受限':d==='path'?'接口路径错误或协议不匹配':'没有匹配的重试规则');
 }
-module.exports={...require('./auth-evidence.cjs'),cherryBillingStop,cherryScopedRate,cherryToolRoute,cherryFacts,cherryPiCategory,cherryRateHardLimit,cherryBalanceFallback,cherrySharedQuota,cherryGatewayEvidence,cherryCpuLoad,cherryBusy,cherryFastTransient,cherryFastMode,cherryFastEligible,cherryFastDelay,cherryRaceDelay,cherryRetryReason,cherryPool401,cherryTextRule,cherryDecision,cherryShouldRetry,cherryRulePreview};
+module.exports={...require('./auth-evidence.cjs'),cherryBillingStop,cherrySoftQuota,cherryScopedRate,cherryToolRoute,cherryFacts,cherryPiCategory,cherryRateHardLimit,cherryBalanceFallback,cherrySharedQuota,cherryGatewayEvidence,cherryCpuLoad,cherryBusy,cherryFastTransient,cherryFastMode,cherryFastEligible,cherryFastDelay,cherryRaceDelay,cherryRetryReason,cherryPool401,cherryTextRule,cherryDecision,cherryShouldRetry,cherryRulePreview};
