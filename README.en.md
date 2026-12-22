@@ -2,24 +2,22 @@
 
 <p align="center"><a href="README.md">简体中文</a>　·　<strong>English</strong>　·　<a href="CHANGELOG.md">Changelog</a>　·　<a href="BUILD.md">Build &amp; verification</a></p>
 
-# CherryPlus 3.6.1 · Let the request finish.
+# CherryPlus 3.6.2 · Let the request finish.
 
-**Enhancement author and maintainer: [TUR1412](https://github.com/TUR1412)** · [v3.6.1 source](https://github.com/TUR1412/CherryPlus/tree/v3.6.1) · [Source work in CherryProMax](https://github.com/TUR1412/CherryProMax)
+**Enhancement author and maintainer: [TUR1412](https://github.com/TUR1412)** · [v3.6.2 source](https://github.com/TUR1412/CherryPlus/tree/v3.6.2) · [Source work in CherryProMax](https://github.com/TUR1412/CherryProMax)
 
 An agent has completed ten steps. On the next one, the model stream cuts out. **You shouldn't have to resubmit the whole task for one missing answer.** Where replay is safe, CherryPlus withdraws the draft and retries the current model step from committed context. When a decision needs your input, it stops and tells you why.
 
-**[Download CherryPlus.exe · Windows x64](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.6.1/CherryPlus.exe)**　/　[SHA-256](SHA256SUMS)　/　[Installation](#installation-and-restore)　/　[Report a problem](https://github.com/TUR1412/CherryPlus/issues)
+**[Download CherryPlus.exe · Windows x64](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.6.2/CherryPlus.exe)**　/　[SHA-256](SHA256SUMS)　/　[Installation](#installation-and-restore)　/　[Report a problem](https://github.com/TUR1412/CherryPlus/issues)
 
 > [!IMPORTANT]
 > Only the verified **Cherry Studio 2.2.10 · Windows x64** build is supported. This unofficial, unsigned launcher backs up and patches the installed `resources/app.asar`. It is not a plugin and does not include the full application. Other versions, platforms and unrecognized third-party modifications are unsupported.
 
-## What's new in 3.6.1
+## Terminal cleanup in 3.6.2
 
-- **Recover temporary quota misreports.** If a site encodes a transient failure as `billing_error / insufficient_quota`, retry no sooner than every 60 seconds and honor any longer provider cooldown. A single key is not auto-disabled for this response; multi-key handling retains the existing credential verdict and auto-disable setting. Explicit hard billing limits, provider no-retry instructions and permission or safety refusals still stop.
-- One **Unlimited retries** switch covers recoverable errors, interrupted streams, empty replies, idle timeouts and fast recovery. Turn it off to return to the native retry budget. Retries may cost extra.
-- Changing models stays local to the conversation. Long Agent replies retain their order after completion or recovery; previews after a user interruption follow that input.
-- Compact key and protocol panels support keyboard focus and reduced motion. Existing settings are preserved. New setups do not automatically disable flagged keys by default.
-- Manual selected-model chat checks also use the transient retry rules, with a per-check timeout. No batch probes, background health probes or key export. For 2.2.8, use the [previous release](https://github.com/TUR1412/CherryPlus/tree/v3.5.7) instead.
+- **Short commands release their slots.** On Windows, a late stop request could interrupt the final cleanup message. After four such commands the next shell task could fail with `capacity_exceeded`. The Host now waits for the original scope-empty message and helper closure without sending the redundant request.
+- **Failed starts and interrupted observation.** If admission fails before dispatch, release only the unused reservation. If observation breaks, ask the original Host once for cleanup evidence. Keep unresolved resources protected and never replay a command to find out whether it ran.
+- **Upgrade from 3.6.0 or 3.6.1.** Save your work, quit from the system tray and open the updated launcher. This fix is automatic and independent of model retry settings. Existing uncertain tasks are never force-cleared. See the [2.2.8 release](https://github.com/TUR1412/CherryPlus/tree/v3.5.7) for older clients.
 
 ## Use one key or switch to a group
 
@@ -35,7 +33,7 @@ Go to **Settings → Model services → Choose a provider → API key management
 > [!TIP]
 > If one provider reports an incorrect balance, turn on **余额不足仅提醒** (Balance alerts only) for that provider. New balance reports appear under **余额待核实** without a fault flag or automatic disablement. This setting is off by default and saved per provider. Global auto-disable stays available.
 
-[Full changelog](CHANGELOG.md) · [Compare versions](https://github.com/TUR1412/CherryPlus/compare/v3.6.0...v3.6.1)
+[Full changelog](CHANGELOG.md) · [Compare versions](https://github.com/TUR1412/CherryPlus/compare/v3.6.1...v3.6.2)
 
 ## One model step, five attempts
 
@@ -55,7 +53,7 @@ Go to **Settings → Model services → Choose a provider → API key management
    ```
 
    ```text
-   fcd3b8a9c8e56141c62d6538b1a6ae53f754dc7bc08d87e68c2949124d20264a
+   04cbb872d16cd67575266682a6385643204156c627ce9ad88760d4968929817e
    ```
 
 2. Save your work and **exit Cherry Studio from the system tray**. Open the EXE, check the version and select **一键安装并打开** (Install and open). The launcher checks the stock files or this release and its backup, then creates or reuses a desktop shortcut. Cancelling setup leaves the app unchanged.

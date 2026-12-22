@@ -8,13 +8,14 @@ using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 
 public static partial class PatchEngine {
-    public const string Revision = "cherry-local-3.6.1";
+    public const string Revision = "cherry-local-3.6.2";
     internal const string Version = "2.2.10";
     // The only supported official Windows x64 executable and ASAR pair.
     internal const string Stock = "2eb4202e7922fc39f510ba9f9e54d360494638550dae7cfe9df027b64f85784a";
     const string Host = "3161d7395fff621cc10bb60861adbf17695e6ffd66780599ddcd2792aad06f22";
     static readonly Dictionary<string,string> LegacyRevisions = new Dictionary<string,string>(StringComparer.Ordinal) {
-        {"561c09a6297c7765a48ab27ff92c9727db0fab8bb69cf1d69f65d30c5c1f888f","cherry-local-3.6.0"}
+        {"561c09a6297c7765a48ab27ff92c9727db0fab8bb69cf1d69f65d30c5c1f888f","cherry-local-3.6.0"},
+        {"8f5366822ac3b4fa6c6142eef75b13d1006a9a0342aa2063f0007ed1820170b6","cherry-local-3.6.1"}
     };
     public sealed class Receipt {
         public string stock {get;set;}
@@ -112,6 +113,16 @@ public static partial class PatchEngine {
         guard();
         File.Replace(temp,path,null);
     }
+    // The signed Windows helper is outside app.asar. Pin its installed bytes independently.
+    internal static string ScopeFile(string asar) {
+        return Path.Combine(asar+".unpacked", "resources", "binaries", "win32-x64", "terminal-scope.exe");
+    }
+    static void CheckScope(string asar) {
+        const string expected="a85b5bd56d8eb1b68d57c3160b11be55c0a340e420424e7f56deeff8c04bccb7";
+        string file=ScopeFile(asar);
+        CheckPath(file,false);
+        Check(File.Exists(file) && HashFile(file)==expected,"终端辅助程序未通过 2.2.10 x64 校验。");
+    }
     static void CheckHostVersion(string exe){
         var info=FileVersionInfo.GetVersionInfo(exe);
         Check(Environment.Is64BitProcess && info.ProductName=="Cherry Studio" && info.FileVersion==Version,"主程序版本未适配。");
@@ -158,6 +169,7 @@ public static partial class PatchEngine {
         guard();
         using(File.OpenRead(exe)) {
             string mode=Inspect(exe,asar,dir,id);
+            CheckScope(asar);
             Check(HashFile(asar)==id,"检查期间版本发生了变化。");
             if(mode=="current") {
                 if(beforePublish!=null)beforePublish(id);
@@ -189,6 +201,7 @@ public static partial class PatchEngine {
                 using(File.OpenRead(Path.Combine(dir,next+".json"))) {
                     var receipt=Record(dir,next);
                     Check(receipt!=null && receipt.revision==Revision && HashFile(backup)==Stock,"备份未通过最终复核。");
+                    CheckScope(asar);
                     if(beforePublish!=null)beforePublish(next);
                     if(setup!=null)setup.Publish(guard);
                     Commit(tmp,asar,id,next,guard);

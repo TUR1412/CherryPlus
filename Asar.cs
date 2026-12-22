@@ -91,7 +91,7 @@ public static class Asar {
         "out/renderer/assets/MessageContent-qsp2b459.js", "out/renderer/assets/useProvider-Bl2CfsNf.js",
         "out/renderer/assets/ProviderSettings-By3_89ry.js", "out/renderer/assets/chat-xzF9VYgq.js",
         "out/renderer/assets/useAgentConversationBootstrap-Ug-2-bER.js",
-        "out/renderer/assets/useWebSearchFallbackNotice-W6-_gNgg.css"
+        "out/renderer/assets/useWebSearchFallbackNotice-W6-_gNgg.css", "out/utility-process/terminal-host.js"
     };
     static void Transform(Index ix,Map resource){
         Require(Field(resource,"version")==ix.Version && Field(resource,"stock")==PatchEngine.Stock &&

@@ -2,24 +2,22 @@
 
 <p align="center"><strong>简体中文</strong>　·　<a href="README.en.md">English</a>　·　<a href="CHANGELOG.md">更新记录</a>　·　<a href="BUILD.md">源码与验证</a></p>
 
-# CherryPlus 3.6.1　让请求有始有终。
+# CherryPlus 3.6.2　让请求有始有终。
 
-**增强版作者与维护者：[TUR1412](https://github.com/TUR1412)**　·　[v3.6.1 源码](https://github.com/TUR1412/CherryPlus/tree/v3.6.1)　·　[源码研究仓库 CherryProMax](https://github.com/TUR1412/CherryProMax)
+**增强版作者与维护者：[TUR1412](https://github.com/TUR1412)**　·　[v3.6.2 源码](https://github.com/TUR1412/CherryPlus/tree/v3.6.2)　·　[源码研究仓库 CherryProMax](https://github.com/TUR1412/CherryProMax)
 
 智能体已经执行了十几步，下一次模型响应却在半路断了。**你不应该为了这一段回答，重新发送整条任务。** CherryPlus 在可以安全重试时撤回草稿，用已提交的上下文重跑当前模型步骤。需要你判断的地方，才停下来说明原因。
 
-**[下载 CherryPlus.exe · Windows x64](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.6.1/CherryPlus.exe)**　／　[SHA-256](SHA256SUMS)　／　[安装与还原](#安装与还原)　／　[问题反馈](https://github.com/TUR1412/CherryPlus/issues)
+**[下载 CherryPlus.exe · Windows x64](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.6.2/CherryPlus.exe)**　／　[SHA-256](SHA256SUMS)　／　[安装与还原](#安装与还原)　／　[问题反馈](https://github.com/TUR1412/CherryPlus/issues)
 
 > [!IMPORTANT]
 > 只适配已核验的 **Cherry Studio 2.2.10 · Windows x64**。这是非官方、未签名的本地补丁启动器，会备份并修改 `resources/app.asar`，不是插件，也不包含完整客户端。其他版本、平台或未识别的第三方修改不在支持范围内。
 
-## 3.6.1 更新了什么？
+## 3.6.2 修复了终端名额被占满的问题
 
-- **临时额度误报也能恢复**：站点把临时故障报成 `billing_error / insufficient_quota` 时，每次至少等 60 秒再试，并服从更长的服务商冷却。单 Key 不会因此自动停用；多 Key 仍按现有的凭证判定和自动停用设置处理。明确硬性账单上限、禁止重试、权限或安全拒绝照旧停止。
-- **无限重试只留一个开关**，统一处理可恢复故障、断流、空回复、无进展超时和快速恢复。关掉就用官方有限次重试。重复请求可能额外计费。
-- **模型只在当前会话切换**，不改共享默认值。智能体多步回复在收尾和重开时保持顺序，插话后的预览也会跟在对应输入后面。
-- 密钥和协议面板适配窄窗口、键盘焦点与减少动态效果。已有选择不被覆盖，新用户默认不自动停用异常密钥。
-- 手动选中的模型对话检查也按同一临时故障规则恢复，并保留单次检查时限；不新增批量测活或密钥导出。仍使用官方 2.2.8 的用户请看[旧版本](https://github.com/TUR1412/CherryPlus/tree/v3.5.7)。
+- **短命令结束后正常释放名额。** Windows 上一条多余的停止指令可能打断最后一条清理回执。原来只要累积四条「清理未确认」，下一条命令就可能报 `capacity_exceeded`。现在终端会等到进程组清空的回执和辅助程序关闭，省去那条多余的指令。
+- **启动失败和观察中断分开处理。** 命令还没发出就遇到准入失败，只回收本次预留的名额。观察中断时向原 Host 再核实一次。仍无法确认的任务继续保留工作区保护，不重放命令。
+- **从 3.6.0 或 3.6.1 升级。** 先保存工作并从系统托盘完全退出，再打开新版启动器。终端修复自动生效，与模型重试开关无关，也不会强制清空旧记录。官方 2.2.8 用户请看[旧版本](https://github.com/TUR1412/CherryPlus/tree/v3.5.7)。
 
 ## 只用一把，或切换一组
 
@@ -35,7 +33,7 @@
 > [!TIP]
 > 某个服务商常误报余额不足？只在它的管理页打开 **余额不足仅提醒**，无需关闭全局自动停用。新提示归入「余额待核实」，不标红、不自动停用。此项默认关闭，按服务商保存。
 
-[查看完整更新日志](CHANGELOG.md) · [版本对比](https://github.com/TUR1412/CherryPlus/compare/v3.6.0...v3.6.1)
+[查看完整更新日志](CHANGELOG.md) · [版本对比](https://github.com/TUR1412/CherryPlus/compare/v3.6.1...v3.6.2)
 
 ## 一次请求，五次尝试
 
@@ -55,7 +53,7 @@
    ```
 
    ```text
-   fcd3b8a9c8e56141c62d6538b1a6ae53f754dc7bc08d87e68c2949124d20264a
+   04cbb872d16cd67575266682a6385643204156c627ce9ad88760d4968929817e
    ```
 
 2. 保存工作，从**系统托盘完全退出** Cherry Studio。双击下载的 EXE，确认版本后点 **一键安装并打开**。安装器会检查官方原件或本版本的补丁及其备份，创建或复用桌面入口。取消不会安装。

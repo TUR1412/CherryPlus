@@ -5,8 +5,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {spawnSync}=require('node:child_process');
 const {open,STOCK,HOST,sha}=require('./modules/v2210-base.cjs');
 const {layout,syntax}=require('./modules/archive.cjs');
-const revision='cherry-local-3.6.1';
-const adapters=['runtime','settings','provider','drawer','conversation','order','ui'];
+const revision='cherry-local-3.6.2';
+const adapters=['terminal','runtime','settings','provider','drawer','conversation','order','ui'];
 function compose(){
   assert(!process.versions.bun&&process.versions.node.split('.')[0]==='22','Use Node 22 to generate this version of the rules');
   const ctx=open();
@@ -56,7 +56,7 @@ function build(destination){
   fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,'Rules.json'),tmp=file+'.'+process.pid+'.tmp';
   try{fs.writeFileSync(tmp,rules,{flag:'wx'});assert.equal(sha(fs.readFileSync(tmp)),sha(rules));fs.renameSync(tmp,file)}finally{fs.rmSync(tmp,{force:true})}
   console.log('Rules SHA256:',sha(rules),'parts:',resource.parts.length,'edits:',resource.parts.reduce((n,p)=>n+p.rules.length,0));
-  console.log('Expected V3.6.1 ASAR ('+resource.version+'):',resource.target);
+  console.log('Expected V3.6.2 ASAR ('+resource.version+'):',resource.target);
 }
 if(require.main===module)build(process.argv[2]);
 module.exports={compose,manifest,build};

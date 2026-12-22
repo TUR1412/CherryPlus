@@ -116,8 +116,12 @@ internal static class TestLauncher {
         string collision=Path.Combine(desktop,LauncherInstall.Caption+".lnk");
         Directory.CreateDirectory(desktop);Directory.CreateDirectory(Path.GetDirectoryName(file));
         File.Copy(sourceExe,exe);File.Copy(stockFile,file);
+        string helper=PatchEngine.ScopeFile(file),sourceHelper=PatchEngine.ScopeFile(sourceAsar);
+        string helperHash=Hash(sourceHelper);
+        Directory.CreateDirectory(Path.GetDirectoryName(helper));
+        File.Copy(sourceHelper,helper);
         Assert(Hash(file)==Stock && !Directory.Exists(root),"stock copy, no saved state or backups");
-        Assert(FileVersionInfo.GetVersionInfo(sourcePlus).FileVersion=="3.6.1.0" && PatchEngine.Revision=="cherry-local-3.6.1","single-file launcher version");
+        Assert(FileVersionInfo.GetVersionInfo(sourcePlus).FileVersion=="3.6.2.0" && PatchEngine.Revision=="cherry-local-3.6.2","single-file launcher version");
         bool busy=false;int opens=0;
         Func<LauncherInstall> install=()=>new LauncherInstall(sourcePlus,root,desktop,null);
         Func<PlusSession> external=()=>new PlusSession(exe,root,()=>busy,()=>{opens++;},install());
@@ -132,6 +136,9 @@ internal static class TestLauncher {
         busy=false;
         Assert(!setup.Run(PlusAction.Start) && setup.CanInstall && !Directory.Exists(root),"external double-click waits for consent");
         Assert(!setup.Run(PlusAction.Retry) && !Directory.Exists(root) && Hash(file)==Stock,"setup recheck alone does not install");
+        FlipByte(helper);
+        Assert(!installed().Run(PlusAction.Retry) && Hash(file)==Stock && !Directory.Exists(root),"unexpected terminal helper blocks patching before backup");
+        FlipByte(helper);
         View(setup,"install-preview");
         Assert(!Directory.Exists(root) && Directory.GetFiles(desktop).Length==0,"cancel leaves no files");
         File.WriteAllText(collision,"unrelated desktop file");
@@ -140,7 +147,7 @@ internal static class TestLauncher {
         if(!ok)Console.WriteLine(setup.Report);
         Assert(ok&&opens==2,"one-click install and launch");
         string fresh=Hash(file),receipt=Path.Combine(originals,fresh+".json");
-        Console.WriteLine("V3.6.1 "+fresh+" / "+watch.ElapsedMilliseconds+" ms");
+        Console.WriteLine("V3.6.2 "+fresh+" / "+watch.ElapsedMilliseconds+" ms");
         Assert(fresh!=Stock && Hash(backup)==Stock && File.Exists(receipt),"verified original backup and receipt");
         if(args.Length>0 && args[0]!="-")Assert(String.Equals(fresh,args[0],StringComparison.OrdinalIgnoreCase),"identical to tested Node build");
         Assert(Hash(launcher)==Hash(sourcePlus) && LauncherInstall.IsInstalled(launcher,root) && !LauncherInstall.IsInstalled(sourcePlus,root),"fixed launcher path");
@@ -150,7 +157,7 @@ internal static class TestLauncher {
         using(var installer=install()){installer.Publish(()=>{});installer.Accept();}
         Assert(Directory.GetFiles(desktop).Length==2 && Hash(link)==linkHash,"desktop link to installed launcher reused without edits");
         s=installed();s.Run(PlusAction.Inspect);
-        Assert(s.CheckCode==0 && s.CanRestore && s.Mode.Contains("V3.6.1"),"current version recognized by full check");
+        Assert(s.CheckCode==0 && s.CanRestore && s.Mode.Contains("V3.6.2"),"current version recognized by full check");
         View(s,"maintenance-preview");
         watch.Restart();Assert(s.Run(PlusAction.Start)&&opens==3,"repeat launch with no prompt");
         Console.WriteLine("Fast path "+watch.ElapsedMilliseconds+" ms");
@@ -242,7 +249,9 @@ internal static class TestLauncher {
         FlipByte(backup);
         Assert(installed().Run(PlusAction.Start)&&Hash(file)==fresh&&Hash(oldReceipt)==oldReceiptHash,"legacy upgrade via installed launcher keeps previous record");
         s=installed();s.Run(PlusAction.Inspect);
-        Assert(s.Run(PlusAction.Restore)&&Hash(file)==Stock,"restore after legacy upgrade");
+        FlipByte(helper);
+        Assert(s.Run(PlusAction.Restore)&&Hash(file)==Stock,"restore after legacy upgrade stays available with changed helper");
+        FlipByte(helper);
         File.WriteAllText(launcher,"unrelated fixed file");
         setup=external();setup.Run(PlusAction.Inspect);
         Assert(!setup.CanInstall && !setup.Run(PlusAction.Install) && File.ReadAllText(launcher)=="unrelated fixed file" && Hash(file)==Stock,"unrelated fixed launcher file preserved");
@@ -264,6 +273,7 @@ internal static class TestLauncher {
             Assert(setup.Run(PlusAction.Install) && Hash(launcher)==Hash(sourcePlus) && Hash(Path.Combine(root,"legacy","CherryPlus-"+earlier+".exe"))==earlier,"recognized old launcher retained before upgrade");
         }
         Assert(Hash(backup)==Stock&&Hash(stockFile)==Stock&&Hash(sourceAsar)==sourceHash,"stock backup and source inputs unchanged");
+        Assert(Hash(helper)==helperHash && Hash(sourceHelper)==helperHash,"terminal helper and source unchanged");
         Assert(Directory.GetFiles(lab,"*.tmp",SearchOption.AllDirectories).Length==0 && Directory.GetFiles(lab,"*.tmp.lnk",SearchOption.AllDirectories).Length==0,"temporary deployment files removed");
     }
 }

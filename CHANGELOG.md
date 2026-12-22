@@ -2,6 +2,26 @@
 
 [简体中文](README.md) · [English](README.en.md) · [Build & verification](BUILD.md)
 
+## 3.6.2 — Windows x64 · Cherry Studio 2.2.10
+
+### 中文 · 短命令结束后释放终端名额
+
+- 修复 Windows 上连续运行短命令后反复出现「清理未确认，可重试」、最终触发 `capacity_exceeded` 的问题。收到根进程退出消息后，终端不再发送多余的停止指令，避免控制连接重置时丢失最后的 `empty` 回执。命令的退出码和输出保持原样。
+- 工作区准入同步失败或原 Host 在命令发出前断联时，只归还本次未使用的名额。观察流中断时，按上游 [9381b66](https://github.com/CherryHQ/cherry-studio/commit/9381b66cc21e6e8cf06c5ebe7401e60f6507c492) 的处理方式向原 Host 核实一次。只接受会话、Host 代次和任务身份均匹配的确认，不补造命令结果。
+- 保留并发上限、后台子进程的停止流程和工作区保护。若 Host 无法响应、回执缺失或清理仍未完成，相关记录继续保留。不会凭退出码或超时清空记录，也不会重放命令。
+- 只支持已核验的官方 2.2.10 Windows x64。可从有匹配回执的 3.6.0 或 3.6.1 升级。安装前额外核对终端辅助程序的 SHA-256，原程序保持不变。保存工作，从托盘完全退出后再打开新版增强入口。按住 Shift 打开可还原官方封包。
+- 隔离验证中，原版在第五次启动时拒绝执行。新版通过 142 次管道与 12 次 PTY 执行，结束时未确认记录为零。验证使用真实 Windows 辅助程序、封包中的终端代码、进程内模拟通信和合成工作区。另通过七组离线回归和 54 项启动器检查。未对运行中的客户端做热替换，也未做完整 Electron 界面验收。
+
+### English · Release terminal slots when short commands finish
+
+- Fixed repeated Windows cleanup warnings that could block shell tools with `capacity_exceeded`. Once the root exits, the terminal skips a redundant stop request that could reset the control connection and discard the final `empty` message. Command output and exit status are preserved.
+- If admission synchronization fails or the original Host retires before dispatch, release only the unused reservation. When observation breaks, request final cleanup evidence once from that Host, following upstream [9381b66](https://github.com/CherryHQ/cherry-studio/commit/9381b66cc21e6e8cf06c5ebe7401e60f6507c492). Match the conversation, generation and resource. Keep the original command outcome, including an unknown result.
+- Retain concurrency limits, escalation for remaining child processes and workspace protection. Missing or inconclusive evidence keeps the reservation. Exit codes and timers alone cannot release it. Commands are never replayed for cleanup.
+- Upgrade from a recognized 3.6.0 or 3.6.1 installation with a matching receipt on the verified Windows x64 build of 2.2.10. The installer also checks the SHA-256 of the original terminal helper and leaves it untouched. Save your work and quit from the tray before launching the update. Hold Shift while opening the shortcut to restore the official archive.
+- The isolated baseline rejected the fifth launch. The updated archive completed 142 pipes and 12 PTYs with zero unresolved leases. This run used the original Windows helper and bundled terminal code with in-process simulated IPC and synthetic workspace storage. Seven offline suites and 54 launcher checks passed. The scope excludes a full Electron UI session and live application replacement.
+
+[下载 / Download](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.6.2/CherryPlus.exe) · [SHA-256](https://github.com/TUR1412/CherryPlus/blob/v3.6.2/SHA256SUMS) · [源码 / Source](https://github.com/TUR1412/CherryPlus/tree/v3.6.2) · [对比 / Compare](https://github.com/TUR1412/CherryPlus/compare/v3.6.1...v3.6.2)
+
 ## 3.6.1 — Windows x64 · Cherry Studio 2.2.10
 
 ### 中文 · 临时额度误报进入安全恢复
