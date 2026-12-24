@@ -70,19 +70,19 @@ internal static class TestLauncher {
         }
     }
     static void NextVersion(string path) {
-        // The pinned 2.2.10 manifest starts within the final MiB. Change only its version.
+        // The pinned 2.2.11 manifest starts within the final MiB. Change only its version.
         using(var fs=File.Open(path,FileMode.Open,FileAccess.ReadWrite)) {
             var bytes=new byte[1048576];long begin=fs.Length-bytes.Length;
             fs.Position=begin;
             if(fs.Read(bytes,0,bytes.Length)!=bytes.Length)throw new EndOfStreamException();
-            const string token="\"name\": \"CherryStudio\",\n  \"version\": \"2.2.10\"";
+            const string token="\"name\": \"CherryStudio\",\n  \"version\": \"2.2.11\"";
             int index=Encoding.ASCII.GetString(bytes).IndexOf(token,StringComparison.Ordinal);
             if(index<0)throw new InvalidDataException("package.json fixture");
-            fs.Position=begin+index+token.Length-2;fs.WriteByte((byte)'1');
+            fs.Position=begin+index+token.Length-2;fs.WriteByte((byte)'2');
         }
     }
     [STAThread] static int Main(string[] args) {
-        // TestLauncher.exe [node-sha256|-] [official-app-directory|-] [legacy-asar|installed|-] [known-old-launcher]
+        // TestLauncher.exe [node-sha256|-] [official-app-directory|-] [legacy-asar|installed|-] [known-old-launcher] [matching-stock-asar|-]
         string lab=Path.Combine(Path.GetTempPath(),"CherryPlus-test-"+Guid.NewGuid().ToString("N"));
         try {
             Application.EnableVisualStyles();
@@ -100,15 +100,19 @@ internal static class TestLauncher {
         string sourceHash=Hash(sourceAsar),stockFile=sourceAsar,oldFile=null,oldLauncher=null;
         string sourceDir=Path.Combine(home,"CherryRetry","originals");
         string revision;
-        Assert(!PatchEngine.LegacyFixture("5f77c6cb23880674b99dc587decc7e71246d6c8df7f8dec5137281c0e5e76401",out revision),"2.2.8 patch not accepted as 2.2.10 predecessor");
+        Assert(!PatchEngine.LegacyFixture("5f77c6cb23880674b99dc587decc7e71246d6c8df7f8dec5137281c0e5e76401",out revision),"2.2.8 patch not accepted as 2.2.11 predecessor");
         if(sourceHash!=Stock) {
-            if(externalStock)throw new InvalidDataException("Pass a stock 2.2.10 x64 application directory");
-            stockFile=Path.Combine(sourceDir,Stock+".asar");
-            if(PatchEngine.LegacyFixture(sourceHash,out revision))oldFile=sourceAsar;
+            if(externalStock){
+                if(args.Length<=4)throw new InvalidDataException("Pass a verified previous archive and matching official backup directory");
+                stockFile=Path.GetFullPath(args[4]);oldFile=sourceAsar;
+            }else{
+                stockFile=Path.Combine(sourceDir,Stock+".asar");
+                if(PatchEngine.LegacyFixture(sourceHash,out revision))oldFile=sourceAsar;
+            }
         }
         if(args.Length>2 && args[2]!="installed")oldFile=args[2]=="-"?null:Path.GetFullPath(args[2]);
         if(args.Length>2 && args[2]=="installed" && (oldFile==null || !File.Exists(Path.Combine(sourceDir,sourceHash+".json"))))throw new InvalidDataException("Installed legacy receipt unavailable");
-        if(args.Length>3)oldLauncher=Path.GetFullPath(args[3]);
+        if(args.Length>3 && args[3]!="-")oldLauncher=Path.GetFullPath(args[3]);
         string sourcePlus=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"CherryPlus.exe");
         string exe=Path.Combine(lab,"Cherry Studio.exe"),file=Path.Combine(lab,"resources","app.asar");
         string root=Path.Combine(lab,"CherryRetry"),originals=Path.Combine(root,"originals"),backup=Path.Combine(originals,Stock+".asar");
@@ -116,12 +120,19 @@ internal static class TestLauncher {
         string collision=Path.Combine(desktop,LauncherInstall.Caption+".lnk");
         Directory.CreateDirectory(desktop);Directory.CreateDirectory(Path.GetDirectoryName(file));
         File.Copy(sourceExe,exe);File.Copy(stockFile,file);
-        string helper=PatchEngine.ScopeFile(file),sourceHelper=PatchEngine.ScopeFile(sourceAsar);
-        string helperHash=Hash(sourceHelper);
-        Directory.CreateDirectory(Path.GetDirectoryName(helper));
-        File.Copy(sourceHelper,helper);
+        string core=Path.Combine(lab,"resources","cherryplus",CoreInstall.Version);
+        string coreMain=Path.Combine(core,"main.cjs"),coreUi=Path.Combine(core,"renderer.mjs");
         Assert(Hash(file)==Stock && !Directory.Exists(root),"stock copy, no saved state or backups");
-        Assert(FileVersionInfo.GetVersionInfo(sourcePlus).FileVersion=="3.6.2.0" && PatchEngine.Revision=="cherry-local-3.6.2","single-file launcher version");
+        Assert(FileVersionInfo.GetVersionInfo(sourcePlus).FileVersion=="3.6.7.0" && PatchEngine.Revision=="cherry-local-3.6.7","single-file launcher version");
+        if(args.Length>5&&args[5]=="partial"){
+            string target=PatchEngine.Apply(exe,file,originals,Stock,()=>{});
+            Assert(target==args[0]&&Hash(file)==target&&Asar.ExpectedHash(backup)==target,"partial installation: exact archive and stock replay");
+            CoreInstall.Verify(file);
+            Assert(File.Exists(coreMain)&&File.Exists(coreUi)==(Asar.Sidecars().Length==2),"partial installation: matching external modules");
+            Assert(PatchEngine.Inspect(exe,file,originals,target)=="current","partial installation: current recognized");
+            Assert(PatchEngine.Restore(exe,file,originals,target,()=>{})==Stock&&Hash(file)==Stock,"partial installation: byte-identical rollback");
+            return;
+        }
         bool busy=false;int opens=0;
         Func<LauncherInstall> install=()=>new LauncherInstall(sourcePlus,root,desktop,null);
         Func<PlusSession> external=()=>new PlusSession(exe,root,()=>busy,()=>{opens++;},install());
@@ -136,9 +147,12 @@ internal static class TestLauncher {
         busy=false;
         Assert(!setup.Run(PlusAction.Start) && setup.CanInstall && !Directory.Exists(root),"external double-click waits for consent");
         Assert(!setup.Run(PlusAction.Retry) && !Directory.Exists(root) && Hash(file)==Stock,"setup recheck alone does not install");
-        FlipByte(helper);
-        Assert(!installed().Run(PlusAction.Retry) && Hash(file)==Stock && !Directory.Exists(root),"unexpected terminal helper blocks patching before backup");
-        FlipByte(helper);
+        Assert(!Directory.Exists(core),"no core installed before consent");
+        Directory.CreateDirectory(core);File.WriteAllText(coreMain,"not our module");
+        Assert(!installed().Run(PlusAction.Retry)&&Hash(file)==Stock&&!Directory.Exists(root)&&File.ReadAllText(coreMain)=="not our module","foreign module directory refused before backup");
+        File.Delete(coreMain);Directory.Delete(core);
+        using(var modules=new CoreInstall(file)) {modules.Prepare(()=>{});modules.Recheck();Assert(File.Exists(coreMain)&&File.Exists(coreUi),"atomic module pair ready before archive");}
+        Assert(!Directory.Exists(core)&&Hash(file)==Stock,"uncommitted module publication rolled back");
         View(setup,"install-preview");
         Assert(!Directory.Exists(root) && Directory.GetFiles(desktop).Length==0,"cancel leaves no files");
         File.WriteAllText(collision,"unrelated desktop file");
@@ -147,7 +161,7 @@ internal static class TestLauncher {
         if(!ok)Console.WriteLine(setup.Report);
         Assert(ok&&opens==2,"one-click install and launch");
         string fresh=Hash(file),receipt=Path.Combine(originals,fresh+".json");
-        Console.WriteLine("V3.6.2 "+fresh+" / "+watch.ElapsedMilliseconds+" ms");
+        Console.WriteLine("V3.6.7 "+fresh+" / "+watch.ElapsedMilliseconds+" ms");
         Assert(fresh!=Stock && Hash(backup)==Stock && File.Exists(receipt),"verified original backup and receipt");
         if(args.Length>0 && args[0]!="-")Assert(String.Equals(fresh,args[0],StringComparison.OrdinalIgnoreCase),"identical to tested Node build");
         Assert(Hash(launcher)==Hash(sourcePlus) && LauncherInstall.IsInstalled(launcher,root) && !LauncherInstall.IsInstalled(sourcePlus,root),"fixed launcher path");
@@ -157,7 +171,14 @@ internal static class TestLauncher {
         using(var installer=install()){installer.Publish(()=>{});installer.Accept();}
         Assert(Directory.GetFiles(desktop).Length==2 && Hash(link)==linkHash,"desktop link to installed launcher reused without edits");
         s=installed();s.Run(PlusAction.Inspect);
-        Assert(s.CheckCode==0 && s.CanRestore && s.Mode.Contains("V3.6.2"),"current version recognized by full check");
+        Assert(s.CheckCode==0 && s.CanRestore && s.Mode.Contains("V3.6.7"),"current version recognized by full check");
+        CoreInstall.Verify(file);
+        var moduleHashes=Asar.Sidecars();Assert(Hash(coreMain)==moduleHashes[0].Digest&&Hash(coreUi)==moduleHashes[1].Digest,"exact external modules installed");
+        FlipByte(coreMain);var badCore=installed();badCore.Run(PlusAction.Inspect);
+        Assert(badCore.CheckCode==21&&badCore.CanRestore&&!badCore.Run(PlusAction.Start)&&badCore.CanRestore&&Hash(file)==fresh,"corrupt module prevents enhanced launch and retains GUI restoration");
+        FlipByte(coreMain);File.Move(coreUi,coreUi+".hold");badCore=installed();badCore.Run(PlusAction.Inspect);
+        Assert(badCore.CheckCode==21&&!badCore.Run(PlusAction.Retry)&&!File.Exists(coreUi),"missing module detected without replacing unknown content");
+        File.Move(coreUi+".hold",coreUi);CoreInstall.Verify(file);
         View(s,"maintenance-preview");
         watch.Restart();Assert(s.Run(PlusAction.Start)&&opens==3,"repeat launch with no prompt");
         Console.WriteLine("Fast path "+watch.ElapsedMilliseconds+" ms");
@@ -189,16 +210,22 @@ internal static class TestLauncher {
         s=installed();s.Run(PlusAction.Inspect);
         Assert(s.Run(PlusAction.Restore)&&Hash(file)==Stock,"restore original byte for byte");
         s=installed();s.Run(PlusAction.Inspect);
-        Assert(s.CheckCode==12 && s.Run(PlusAction.Start) && Hash(file)==Stock,"restore remembered across launches");
+        Assert(s.CheckCode==12,"restore remembers direct launch for the exact official bytes");
+        int beforeAuto=opens;Assert(s.Run(PlusAction.Start)&&Hash(file)==fresh&&!File.Exists(marker)&&opens==beforeAuto+1,"enhanced launcher re-enables only the verified direct-stock build once");
+        s=installed();s.Run(PlusAction.Inspect);Assert(s.CheckCode==0&&Hash(file)==fresh&&opens==beforeAuto+1,"verified enhanced activation persists");
+        Assert(PatchEngine.Restore(exe,file,originals,fresh,()=>{},()=>File.WriteAllText(marker,""))==Stock,"direct marker can still be selected after manual restore");
+        s=installed();s.Run(PlusAction.Inspect);Assert(s.CheckCode==12&&Hash(file)==Stock,"manual direct choice for restored stock remains honored");
+        Assert(PatchEngine.Apply(exe,file,originals,Stock,()=>{})==fresh,"reapply after manual direct restore");
+        s=installed();s.Run(PlusAction.Inspect);
         string freshMarker=Path.Combine(root,"state","direct-"+fresh+".flag");
         File.WriteAllText(freshMarker,"not managed");
-        Assert(!s.Run(PlusAction.Retry)&&Hash(file)==Stock&&File.Exists(marker)&&File.ReadAllText(freshMarker)=="not managed","invalid target launch preference blocks activation before commit");
+        Assert(!s.Run(PlusAction.Retry)&&Hash(file)==fresh&&File.Exists(marker)&&File.ReadAllText(freshMarker)=="not managed","invalid target launch preference blocks activation before commit");
         File.WriteAllText(freshMarker,"");
         var interruptedApply=new PlusSession(exe,root,()=>!File.Exists(freshMarker),()=>{opens++;});
         interruptedApply.Run(PlusAction.Inspect);
-        Assert(!interruptedApply.Run(PlusAction.Retry)&&Hash(file)==Stock&&File.Exists(marker)&&File.Exists(freshMarker),"late client launch restores both preferences");
+        Assert(!interruptedApply.Run(PlusAction.Retry)&&Hash(file)==fresh&&File.Exists(marker)&&File.Exists(freshMarker),"late client launch restores both preferences");
         s=installed();s.Run(PlusAction.Inspect);
-        Assert(s.Run(PlusAction.Retry)&&Hash(file)==fresh&&!File.Exists(marker)&&!File.Exists(freshMarker),"explicit recheck reapplies enhancement and commits preferences");
+        Assert(s.Run(PlusAction.Retry)&&Hash(file)==fresh&&File.Exists(marker)&&!File.Exists(freshMarker),"recheck detects that the prior enhancement is already current");
         Assert(PatchEngine.Restore(exe,file,originals,fresh,()=>{})==Stock && Hash(file)==Stock,"second rollback");
         FlipByte(backup);broken=Hash(backup);
         s=installed();s.Run(PlusAction.Inspect);
@@ -209,7 +236,7 @@ internal static class TestLauncher {
         NextVersion(file);string future=Hash(file);
         Assert(!s.Run(PlusAction.Install) && Hash(file)==future,"update between consent and installation cancels install");
         s=installed();s.Run(PlusAction.Inspect);
-        Assert(s.CheckCode==21 && !s.Run(PlusAction.Start) && s.CanRemember && Hash(file)==future && !File.Exists(Path.Combine(originals,future+".asar")),"simulated 2.2.11 update is neither patched nor backed up");
+        Assert(s.CheckCode==21 && !s.Run(PlusAction.Start) && s.CanRemember && Hash(file)==future && !File.Exists(Path.Combine(originals,future+".asar")),"simulated 2.2.12 update is neither patched nor backed up");
         Assert(!s.Report.Contains(home)&&!s.Report.Contains(lab),"diagnostics omit user paths");View(s,"conflict-preview");
         Assert(s.Run(PlusAction.Direct)&&installed().Run(PlusAction.Start)&&Hash(file)==future,"remember direct launch for this exact build");
         s=installed();s.Run(PlusAction.Inspect);
@@ -249,9 +276,9 @@ internal static class TestLauncher {
         FlipByte(backup);
         Assert(installed().Run(PlusAction.Start)&&Hash(file)==fresh&&Hash(oldReceipt)==oldReceiptHash,"legacy upgrade via installed launcher keeps previous record");
         s=installed();s.Run(PlusAction.Inspect);
-        FlipByte(helper);
-        Assert(s.Run(PlusAction.Restore)&&Hash(file)==Stock,"restore after legacy upgrade stays available with changed helper");
-        FlipByte(helper);
+        FlipByte(coreUi);
+        Assert(s.Run(PlusAction.Restore)&&Hash(file)==Stock,"stock restoration remains available with changed module");
+        FlipByte(coreUi);
         File.WriteAllText(launcher,"unrelated fixed file");
         setup=external();setup.Run(PlusAction.Inspect);
         Assert(!setup.CanInstall && !setup.Run(PlusAction.Install) && File.ReadAllText(launcher)=="unrelated fixed file" && Hash(file)==Stock,"unrelated fixed launcher file preserved");
@@ -273,7 +300,7 @@ internal static class TestLauncher {
             Assert(setup.Run(PlusAction.Install) && Hash(launcher)==Hash(sourcePlus) && Hash(Path.Combine(root,"legacy","CherryPlus-"+earlier+".exe"))==earlier,"recognized old launcher retained before upgrade");
         }
         Assert(Hash(backup)==Stock&&Hash(stockFile)==Stock&&Hash(sourceAsar)==sourceHash,"stock backup and source inputs unchanged");
-        Assert(Hash(helper)==helperHash && Hash(sourceHelper)==helperHash,"terminal helper and source unchanged");
+        CoreInstall.Verify(file);Assert(Directory.GetDirectories(Path.GetDirectoryName(core),".stage-*").Length==0,"staging directories removed");
         Assert(Directory.GetFiles(lab,"*.tmp",SearchOption.AllDirectories).Length==0 && Directory.GetFiles(lab,"*.tmp.lnk",SearchOption.AllDirectories).Length==0,"temporary deployment files removed");
     }
 }

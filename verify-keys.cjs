@@ -169,12 +169,12 @@ async function filters(){
   assert.match(JSON.stringify(a.row(1)),/destructive/);assert.match(JSON.stringify(a.row(4)),/warning-subtle/);
   assert.match(text(a.row(4)),/历史异常.*已重新启用/);assert.match(text(a.row(5)),/历史异常.*已恢复/);
   assert(!a.button('清除记录',a.row(1)));assert(!a.button('清除记录',a.row(7)));
-  assert.equal(a.ids().length,32);a.click('一键管理');a.click('异常 3');assert.deepEqual(a.ids(),['1','2','3']);
+  assert.equal(a.ids().length,32);a.click('更多管理');a.click('异常 3');assert.deepEqual(a.ids(),['1','2','3']);
   a.click('历史 3');assert.deepEqual(a.ids(),['4','5','6']);assert(!a.button('删除异常 3'));
   a.click('已停用 5');assert.deepEqual(a.ids(),['1','2','3','6','7']);assert(a.button('删除异常 3'));
   a.click('全部 230');for(const q of [' Alpha  ','axQZ','xy****axqz']){a.search(q);assert.deepEqual(a.ids(),['0'])}
   for(const q of ['hidden','tiny','xy']){a.search(q);assert.deepEqual(a.ids(),[])}
-  a.render(false);assert.equal(a.ids().length,32);a.click('一键管理');
+  a.render(false);assert.equal(a.ids().length,32);a.click('更多管理');
   a.find(n=>n.props['aria-label']==='自动停用故障密钥').props.onCheckedChange(true);assert.equal(a.db.automatic,true);
   a.find(n=>n.props['data-ui']==='settings.api-key-display-row.action.copy',a.row(0)).props.onClick();assert(a.copied);
   a.find(n=>n.props['aria-label']==='common.edit',a.row(0)).props.onClick();assert(a.button('删除异常 3').disabled);
@@ -184,7 +184,7 @@ async function filters(){
   console.log('PASS: stock 2.2.8 injected drawer, 231 ordering, badges, masked search, filters, copy/edit/add/automatic controls');
 }
 async function deletion(){
-  const view=(data)=>{const a=mount(data);a.click('一键管理');return a};
+  const view=(data)=>{const a=mount(data);a.click('更多管理');return a};
   const a=view();const trigger=a.button('删除异常 3').onClick;trigger();trigger();
   assert.match(text(a.render()),/永久删除 3.*含已停用 3 把.*无法撤销/);
   const stale=a.button('确认删除 3 把').onClick;a.click('取消');await stale();
@@ -214,12 +214,12 @@ async function history(){
   const a=mount(),before=fixture();const single=a.button('清除记录',a.row(4)).onClick;
   await Promise.all([single(),single()]);assert.deepEqual(a.calls,[]);assert.deepEqual(a.writes,[HEALTH]);
   assert.deepEqual(a.db.keys,before.keys);assert.deepEqual(a.db.rows,before.rows.filter(r=>r?.p!=='p'||r.k!=='4'));
-  const b=mount();b.click('一键管理');b.click('清除历史 3');assert.match(text(b.render()),/不删除密钥，不改变开关/);b.click('取消');assert.deepEqual(b.db,before);
+  const b=mount();b.click('更多管理');b.click('清除历史 3');assert.match(text(b.render()),/不删除密钥，不改变开关/);b.click('取消');assert.deepEqual(b.db,before);
   b.click('清除历史 3');const go=b.button('确认清除历史').onClick;
   b.db.rows[3].historical=false;b.db.rows[4].recoveredAt++;b.db.rows.push({...b.db.rows[5],k:'7'}, {...b.db.rows[1],p:'other'});
   const expected=structuredClone(b.db.rows);expected.splice(5,1);
   await Promise.all([go(),go()]);assert.deepEqual(b.db.rows,expected);assert.deepEqual(b.db.keys,before.keys);assert.deepEqual(b.calls,[]);assert.deepEqual(b.writes,[HEALTH]);
-  const c=mount();c.click('一键管理');c.search('0005');c.click('清除历史 1');await c.click('确认清除历史');
+  const c=mount();c.click('更多管理');c.search('0005');c.click('清除历史 1');await c.click('确认清除历史');
   assert.deepEqual(c.db.rows,before.rows.filter(r=>r?.k!=='5'));assert.deepEqual(c.calls,[]);
   const d=mount();d.onRead=()=>{d.onRead=null;d.db.rows[3].historical=false;d.publish();d.render()};
   await d.click('清除记录',d.row(4));assert.deepEqual(d.writes,[]);assert.equal(d.reads.length,2);
@@ -232,19 +232,19 @@ async function history(){
 }
 async function pause(){
   const db=fixture();db.keys[1].isEnabled=db.keys[2].isEnabled=true;
-  const a=mount(db);a.click('一键管理');a.click('异常 3');assert.deepEqual(a.ids(),['1','2','3']);assert(a.button('删除异常 3'));
+  const a=mount(db);a.click('更多管理');a.click('异常 3');assert.deepEqual(a.ids(),['1','2','3']);assert(a.button('删除异常 3'));
   const go=a.button('停用异常 2').onClick;
   a.skip=id=>id==='2';
   await Promise.all([go(),go()]);assert.deepEqual(a.calls,[['pause',['1','2']]]);assert.deepEqual(a.writes,[]);
   assert.match(text(a.render()),/已停用 1 把 · 跳过 1/);assert.equal(db.keys[2].isEnabled,true);
-  const b=mount();b.click('一键管理');b.onUpdate=async()=>{b.db.rows[0]={...b.db.rows[0],historical:true,reenabledAt:2000}};
+  const b=mount();b.click('更多管理');b.onUpdate=async()=>{b.db.rows[0]={...b.db.rows[0],historical:true,reenabledAt:2000}};
   b.find(n=>n.tag==='Switch',b.row(1)).props.onCheckedChange(true);await tick();
   assert.match(text(b.row(1)),/历史异常.*已重新启用/);assert(b.button('删除异常 2'));assert(!b.button('停用异常 1'));
   b.click('删除异常 2');await b.click('确认删除 2 把');assert(b.row(1));assert(b.row(7));
   console.log('PASS: only enabled pending keys paused, re-enabled history protected, manual-only disabled keys untouched');
 }
 async function picked(){
-  const demo=mount();demo.click('一键管理');demo.click('多选管理');
+  const demo=mount();demo.click('更多管理');demo.click('多选管理');
   const mark=n=>demo.find(x=>x.props['aria-label']==='选择密钥 #'+n).props.onChange();
   const go=n=>demo.find(x=>x.props['aria-label']===n).props.onClick();
   mark(1);mark(2);mark(5);go('下一页');mark(45);assert(demo.button('删除所选 4'));
@@ -262,7 +262,7 @@ async function largeList(){
   db.rows.push({p:'p',k:'700',at:900,status:401,reason:'inactive',source:'check',detail:'not-active',action:'paused',code:'USER_INACTIVE'});
   db.keys[700].isEnabled=false;const a=mount(db);
   assert.equal(a.ids().length,32);assert(a.button('401 · 2'));a.click('401 · 2');assert.deepEqual(a.ids(),['700','640']);assert.match(text(a.row(700)),/手动测活/);assert.match(text(a.row(640)),/待核实/);
-  a.click('一键管理');assert(a.button('删除异常 1'));a.click('清除筛选');
+  a.click('更多管理');assert(a.button('删除异常 1'));a.click('清除筛选');
   a.search('USER_INACTIVE');assert.deepEqual(a.ids(),['700']);a.search('测活 401');assert.deepEqual(a.ids(),['700']);a.search('@150');assert.deepEqual(a.ids(),[db.keys.filter(k=>k.isEnabled)[149].id]);
   a.search('１５０');assert.equal(a.ids()[0],'149');a.search('＃１０００');assert.deepEqual(a.ids(),['999']);
   a.search('分组 0640');assert.deepEqual(a.ids(),['640']);a.search('sample-for-ui');assert.deepEqual(a.ids(),[]);
@@ -291,7 +291,7 @@ async function providerNotices(){
   await policy().onCheckedChange(true);assert(policy().checked);assert(sample.automatic);assert.deepEqual(sample.balanceProviders,['other','p']);
   d.render(false);d.render();assert(policy().checked);
   d.click('余额待核实 1');assert.deepEqual(d.ids(),['112']);assert.match(text(d.render()),/余额待核实 · HTTP 403 · 仅提醒/);
-  d.click('一键管理');assert(!d.button('删除异常 1'));assert(!d.button('停用异常 1'));
+  d.click('更多管理');assert(!d.button('删除异常 1'));assert(!d.button('停用异常 1'));
   d.click('余额异常已停用 3');assert.deepEqual(d.ids(),['1','2','3']);assert(d.button('启用匹配 0').disabled);
   d.click('清除筛选');d.search('余额 403');assert.deepEqual(d.ids(),['112']);
   await policy().onCheckedChange(false);assert(!policy().checked);assert.deepEqual(sample.balanceProviders,['other']);
@@ -311,19 +311,19 @@ async function switches(){
   a.search('#150');choose(150).onClick();await a.click('确认仅启用');assert.deepEqual(enabled(),[150]);
   a.render(false);a.render();assert(a.button('恢复之前 225 把'));
   a.click('恢复之前 225 把');await a.click('确认恢复');assert.deepEqual(a.db.keys,baseline);assert(!a.button('恢复之前 225 把'));
-  a.click('一键管理');a.search('#8, #90-92、#180');assert.equal(a.ids().length,5);a.click('停用匹配 4');
+  a.click('更多管理');a.search('#8, #90-92、#180');assert.equal(a.ids().length,5);a.click('停用匹配 4');
   assert.match(text(a.render()),/仅修改当前筛选/);await a.click('确认停用');assert.equal(enabled().length,221);assert(!enabled().includes(91));
-  a.click('一键管理');a.click('启用匹配 5');await a.click('确认启用');assert.equal(enabled().length,226);
-  a.search('');a.click('一键管理');a.click('多选管理');
+  a.click('更多管理');a.click('启用匹配 5');await a.click('确认启用');assert.equal(enabled().length,226);
+  a.search('');a.click('更多管理');a.click('多选管理');
   const mark=n=>a.find(x=>x.props['aria-label']==='选择密钥 #'+n).props.onChange();
   mark(1);a.find(n=>n.props['aria-label']==='下一页').props.onClick();mark(45);
   a.click('仅启用所选');assert.match(text(a.render()),/仅启用这 2 把.*#1、#45/);await a.click('确认仅启用');assert.deepEqual(enabled(),[1,45]);
-  a.click('清除筛选');a.click('一键管理');a.click('停用全部 2');assert.match(text(a.render()),/新请求可能无法发送/);
+  a.click('清除筛选');a.click('一键关闭全部');assert.match(text(a.render()),/新请求可能无法发送/);
   await a.click('确认全部停用');assert.equal(enabled().length,0);a.click('恢复之前 2 把');await a.click('确认恢复');assert.deepEqual(enabled(),[1,45]);
   const b=mount();b.search('#19');b.click('仅启用');b.db.keys[222].isEnabled=false;await b.click('确认仅启用');
   assert.match(text(b.render()),/本次未修改/);assert(b.db.keys[43].isEnabled);
   b.click('仅启用');const stale=b.button('确认仅启用').onClick;b.render(true,'other');await stale();assert.equal(b.calls.length,1);
-  const c=mount();c.click('一键管理');c.click('多选管理');c.click('选本页');c.click('停用所选 27');await c.click('确认停用');
+  const c=mount();c.click('更多管理');c.click('多选管理');c.click('选本页');c.click('停用所选 27');await c.click('确认停用');
   assert.equal(c.db.keys.filter(k=>k.isEnabled).length,198);assert.equal(c.calls.length,1);
   console.log('PASS: direct solo, cancel, double-click, group recovery, scope totals, cross-page picks, filtered toggles, zero and stale guards');
 }

@@ -128,10 +128,10 @@ function changeKeyMutations(code,once){
 // enter React state, not key material. Requests never replace the entire list.
 function CherryImportKeys({providerId,entries,submit,persist,close,busy,complete}){
   const {createElement:h,useRef,useState,useLayoutEffect}=import_react;
-  const source=useRef(null),batch=useRef(null),epoch=useRef(0),saving=useRef(false);
-  const [summary,show]=useState(null),[enable,toggle]=useState(true),[loading,load]=useState(false);
-  const wipe=()=>{epoch.current++;batch.current=null;if(source.current)source.current.value=''};
-  useLayoutEffect(()=>()=>wipe(),[providerId]);
+  const source=useRef(null),picker=useRef(null),batch=useRef(null),epoch=useRef(0),saving=useRef(false),dragDepth=useRef(0);
+  const [summary,show]=useState(null),[enable,toggle]=useState(true),[loading,load]=useState(false),[dragging,setDragging]=useState(false);
+  const wipe=()=>{epoch.current++;batch.current=null;dragDepth.current=0;setDragging(false);if(source.current)source.current.value=''};
+  useLayoutEffect(()=>()=>{epoch.current++;batch.current=null;dragDepth.current=0},[providerId]);
   const disable=busy||loading;
   const read=value=>{
     if(saving.current)return;
@@ -141,11 +141,10 @@ function CherryImportKeys({providerId,entries,submit,persist,close,busy,complete
     if(parsed.keys.length)batch.current=parsed.keys;
     show(parsed.summary);
   };
-  async function fileChanged(event){
-    const el=event.currentTarget,file=el.files?.[0];el.value='';
+  async function readFile(file){
     if(!file||busy||saving.current)return;
     wipe();const revision=epoch.current;
-    if(file.size>1048576||!file.name.toLowerCase().endsWith('.txt')){show({error:'请选择 1 MB 以内的 UTF-8 TXT 文件'});return}
+    if(file.size>1048576||!String(file.name||'').toLowerCase().endsWith('.txt')){show({error:'请选择 1 MB 以内的 UTF-8 TXT 文件'});return}
     show(null);load(true);
     try{
       const value=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
@@ -153,6 +152,16 @@ function CherryImportKeys({providerId,entries,submit,persist,close,busy,complete
       if(source.current)source.current.value=value;
       read(value);
     }catch{if(epoch.current===revision){load(false);show({error:'无法读取文件，请使用 UTF-8 文本'})}}
+  }
+  function fileChanged(event){const el=event.currentTarget,file=el.files?.[0];el.value='';void readFile(file)}
+  function canDrag(event){const types=Array.from(event.dataTransfer?.types??[]);return types.includes('Files')||types.includes('text/plain')}
+  function dragOver(event){if(disable||saving.current||!canDrag(event))return;event.preventDefault();event.dataTransfer.dropEffect='copy'}
+  function dragEnter(event){if(disable||saving.current||!canDrag(event))return;event.preventDefault();dragDepth.current++;setDragging(true)}
+  function dragLeave(event){if(event.currentTarget?.contains?.(event.relatedTarget))return;dragDepth.current=Math.max(0,dragDepth.current-1);if(!dragDepth.current)setDragging(false)}
+  function drop(event){event.preventDefault();dragDepth.current=0;setDragging(false);if(disable||saving.current)return;
+    const files=event.dataTransfer?.files;
+    if(files?.length){if(files.length!==1){show({error:'一次拖入一个 UTF-8 TXT 文件'});return}void readFile(files[0]);return}
+    const text=event.dataTransfer?.getData('text/plain');if(typeof text==='string'&&text.trim()){if(source.current)source.current.value=text;read(text)}
   }
   async function confirm(){
     if(disable||saving.current||!batch.current||!summary?.add)return;
@@ -170,11 +179,17 @@ function CherryImportKeys({providerId,entries,submit,persist,close,busy,complete
     })}finally{saving.current=false}
   }
   const row={display:'flex',gap:8,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'};
-  return h('section',{'aria-label':'批量导入 API 密钥',className:'rounded-lg border border-border',style:{display:'grid',gap:10,padding:12,fontSize:12,lineHeight:'18px'}},
-    h('div',{style:row},h('strong',null,'导入到当前服务商'),h('label',{className:'cursor-pointer text-primary',style:{position:'relative'}},'选择 TXT 文件',h('input',{type:'file',accept:'.txt,text/plain',disabled:disable,'aria-label':'选择 TXT 文件',onChange:fileChanged,style:{position:'absolute',inset:0,width:'100%',opacity:0,cursor:'pointer'}}))),
-    h('div',{className:'text-muted-foreground'},'每行一把，只填密钥。最多 1,000 把，UTF-8，1 MB。只追加，不替换、不联网验证。'),
-    h('textarea',{ref:source,rows:5,'aria-label':'批量粘贴密钥',placeholder:'粘贴多行密钥，内容自动遮挡',autoComplete:'off',autoCorrect:'off',spellCheck:false,disabled:disable,
-      className:'w-full rounded-md border border-border bg-background font-mono',style:{WebkitTextSecurity:'disc',resize:'vertical',minHeight:76,maxHeight:180,padding:9,overflowWrap:'anywhere'},onChange:e=>read(e.currentTarget.value)}),
+  const motion=`@keyframes cherryPlusDropIn{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:scale(1)}}[data-cherryplus-key-dropzone]{transition:background-color 140ms ease,border-color 140ms ease,transform 140ms cubic-bezier(.2,.8,.2,1)}[data-cherryplus-key-dropzone][data-dragging=true]{transform:scale(1.008)}@media(prefers-reduced-motion:reduce){[data-cherryplus-key-dropzone]{transition:none!important;animation:none!important}}`;
+  return h('section',{'aria-label':'批量导入 API 密钥','data-cherryplus':'key-import',className:'rounded-xl border border-border bg-card',style:{display:'grid',gap:10,padding:13,fontSize:12,lineHeight:'18px'}},
+    h('style',{'data-cherryplus-import-motion':''},motion),
+    h('div',{style:row},h('strong',null,'粘贴或拖入密钥'),h('button',{type:'button',className:'cursor-pointer text-primary',disabled:disable,'aria-label':'选择 UTF-8 TXT 密钥文件',onClick:()=>picker.current?.click()},'选 TXT')),
+    h('div',{className:'text-muted-foreground'},'每行一把。可直接 Ctrl+V 粘贴，或把一个 UTF-8 TXT 文件 / 文本拖进框内。最多 1,000 把、1 MB；只追加，不替换、不联网验证。'),
+    h('input',{ref:picker,type:'file',accept:'.txt,text/plain',disabled:disable,'aria-label':'选择 UTF-8 TXT 密钥文件',onChange:fileChanged,style:{display:'none'}}),
+    h('div',{role:'group','aria-label':'粘贴或拖放 API 密钥','data-cherryplus-key-dropzone':'','data-dragging':dragging?'true':'false',onDragEnter:dragEnter,onDragOver:dragOver,onDragLeave:dragLeave,onDrop:drop,
+      style:{position:'relative',borderRadius:11,border:'1px '+(dragging?'solid var(--primary)':'dashed var(--border)'),background:dragging?'color-mix(in srgb,var(--primary) 6%,var(--background))':'var(--background)',boxShadow:dragging?'0 0 0 3px color-mix(in srgb,var(--primary) 16%,transparent)':'none'}}, 
+      h('textarea',{ref:source,rows:5,'aria-label':'批量粘贴密钥',placeholder:'直接粘贴或拖放多行密钥，内容自动遮挡',autoComplete:'off',autoCorrect:'off',spellCheck:false,disabled:disable,
+        className:'w-full rounded-lg bg-transparent font-mono',style:{WebkitTextSecurity:'disc',resize:'vertical',minHeight:80,maxHeight:180,padding:11,overflowWrap:'anywhere',outline:'none',border:'0'},onChange:e=>read(e.currentTarget.value)}),
+      dragging?h('div',{role:'status',style:{position:'absolute',inset:0,display:'grid',placeItems:'center',pointerEvents:'none',borderRadius:8,background:'color-mix(in srgb,var(--background) 88%,transparent)',color:'var(--primary)',fontWeight:600}},'松开以添加 · 内容不会显示'):null),
     h('div',{role:'status'},loading?'读取中…':summary?.error||(!summary?.count?'等待输入':('可新增 '+summary.add+' · 已有 '+summary.present+' · 批内重复 '+summary.duplicate+' · 无效 '+summary.invalid))),
     summary?.invalid?h('div',{className:'text-destructive'},'将跳过第 '+summary.lines.join('、')+(summary.invalid>5?' 等':'')+' 行，请检查格式。'):null,
     h('div',{style:row},h('label',{style:{...row,gap:6}},h('input',{type:'checkbox',checked:enable,disabled:disable,onChange:e=>toggle(e.currentTarget.checked)}),'新增后启用'),

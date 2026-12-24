@@ -4,7 +4,7 @@ Push-Location $PSScriptRoot
 try {
   $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
   $parameters=@('/nologo','/utf8output','/codepage:65001','/platform:x64','/optimize+','/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll','/r:System.Runtime.Serialization.dll','/resource:Rules.json,Rules.json','/win32icon:cherry.ico','/win32manifest:CherryPlus.manifest')
-  $sources=@('Program.cs','LauncherInstall.cs','PatchEngine.cs','Asar.cs')
+  $sources=@('Program.cs','LauncherInstall.cs','PatchEngine.cs','Asar.cs','CoreInstall.cs')
   & $compiler @parameters '/target:winexe' '/out:CherryPlus.exe' @sources
   if($LASTEXITCODE -ne 0){throw 'CherryPlus build failed'}
   if($Test){

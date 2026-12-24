@@ -28,7 +28,7 @@ function cherryPartBytes(value,limit){
   return total;
 }
 // One per-attempt idle deadline. Aborting the local request must not cancel the whole turn.
-async function cherryWatchStep(doStream,params,ms=300000,publish,recoverEmpty=true){
+async function cherryWatchStep(doStream,params,ms=300000,publish,recoverEmpty=true,allowPreview=true){
   const parent=params.abortSignal, local=new AbortController(), signal=local.signal;
   parent?.throwIfAborted();
   const abort=()=>local.abort(parent.reason);
@@ -36,7 +36,7 @@ async function cherryWatchStep(doStream,params,ms=300000,publish,recoverEmpty=tr
   let timer,notify,flush,shown=false,preview='';
   const emit=event=>{try{publish?.(event)?.catch?.(()=>{})}catch{}};
   function update(delta){
-    if(!publish||signal.aborted||!delta)return;
+    if(!allowPreview||!publish||signal.aborted||!delta)return;
     if(preview.length>65536||preview.length+delta.length>65536)preview='…'+(preview.slice(-65536)+delta.slice(-65536)).slice(-65536);
     else preview+=delta;
     if(flush!=null)return;
@@ -114,7 +114,7 @@ function cherryRawFailure(raw){
   if(typeof reason==='string')error.message=reason.slice(0,8192);
   else if(reason&&typeof reason==='object'){
     const metadata={};
-    for(const k of ['message','type','code','status','statusCode','should_retry','shouldRetry','retryable','retry_allowed','noRetry','no_retry','retry_after','retry_after_ms','retryDelay','scope']){
+    for(const k of ['message','type','code','error_code','errorCode','errorSource','status','statusCode','should_retry','shouldRetry','retryable','retry_allowed','noRetry','no_retry','retry_after','retry_after_ms','retryDelay','scope']){
       const v=reason[k];if(typeof v==='string')metadata[k]=v.slice(0,8192);
       else if(typeof v==='number'||typeof v==='boolean')metadata[k]=v;
     }
@@ -129,6 +129,11 @@ async function cherryReadStep(response,signal,progress,replaySignal=signal,updat
   const pending=new Set(),calls=new Map();
   const objectTools=new Set((Array.isArray(tools)?tools:[]).filter(t=>t?.type==='function'&&t.inputSchema?.type==='object').map(t=>t.name));
   let providerFailure,hasOutput=false,invalidInput=false;
+  // Some 2.2.11 adapters finish a plain text stream with {unified:'other',raw:undefined}.
+  // Only pass through that actual SDK finish when text frames balance AND the reader
+  // closes cleanly. Do not invent a finish or convert an uncertain result into 'stop'.
+  const openText=new Set(),openReasoning=new Set();
+  let plainFrames=true,visibleText=false,checkEof=false;
   const partial=()=>Object.assign(new Error('Response stream ended without a finish for local tool input'),{code:'incomplete_tool_input'});
   const stop=()=>{void reader.cancel(signal?.reason).catch(()=>{})};
   signal?.addEventListener('abort',stop,{once:true});
@@ -141,6 +146,10 @@ async function cherryReadStep(response,signal,progress,replaySignal=signal,updat
       const part=item.value;
       if(!part||typeof part.type!=='string')throw new Error('Invalid model stream event');
       const sideEffect=unsafe(part);
+      if(checkEof&&part.type!=='error'&&part.type!=='abort'){
+        if(sideEffect)throw cherryLocked('结束事件后仍有工具活动，请核对执行结果');
+        throw new Error('Unexpected data after stream finish');
+      }
       if(sideEffect)tool=true;
       if(part.type==='raw'){
         const raw=part.rawValue;
@@ -166,6 +175,17 @@ async function cherryReadStep(response,signal,progress,replaySignal=signal,updat
       }
       const delta=/^(text|reasoning|tool-input)-delta$/.test(part.type);
       const meaningful=delta&&typeof part.delta==='string'&&part.delta.trim().length>0;
+      if(part.type.startsWith('text-')||part.type.startsWith('reasoning-')){
+        const frames=part.type.startsWith('text-')?openText:openReasoning;
+        if(typeof part.id!=='string'||!part.id)plainFrames=false;
+        else if(part.type.endsWith('-start')){
+          if(frames.has(part.id))plainFrames=false;
+          frames.add(part.id);
+        }else if(part.type.endsWith('-end')){
+          if(!frames.delete(part.id))plainFrames=false;
+        }else if(!frames.has(part.id)||!delta||typeof part.delta!=='string')plainFrames=false;
+        if(part.type==='text-delta'&&meaningful)visibleText=true;
+      }else if(!['stream-start','response-metadata','raw','finish','heartbeat','ping'].includes(part.type))plainFrames=false;
       if(meaningful||['tool-call','tool-result','tool-approval-request','file','source'].includes(part.type))progress?.();
       if(meaningful||!['raw','ping','heartbeat','response-metadata','stream-start','text-start','text-end','text-delta','reasoning-start','reasoning-end','reasoning-delta','finish','error','abort'].includes(part.type))hasOutput=true;
       if(part.type==='error'){
@@ -180,7 +200,7 @@ async function cherryReadStep(response,signal,progress,replaySignal=signal,updat
       }
       if(part.type==='abort')throw cherryLocked('模型已取消');
       if(part.type==='finish'){
-        const reason=part.finishReason?.unified??part.finishReason;
+        const reason=typeof part.finishReason==='string'?part.finishReason:part.finishReason?.unified;
         const raw=String(part.finishReason?.raw??part.rawFinishReason??'');
         const refusal=/content[_ -]?filter|safety|blocked|moderation|policy_violation|recitation|prohibited_content/i.test(raw)||reason==='content-filter';
         if(refusal && reason!=='content-filter')throw cherryLocked('服务商已拦截本次请求');
@@ -193,14 +213,19 @@ async function cherryReadStep(response,signal,progress,replaySignal=signal,updat
         if(reason==='stop'&&recoverEmpty&&!tool&&!localInput&&!hasOutput&&!refusal&&(!raw||/^(?:stop|end_turn|completed)$/i.test(raw))){
           throw Object.assign(new Error('Response stream ended without content'),{code:'empty_model_stream'});
         }
-        if(reason==='error'||!reason||(reason==='other'&&!raw))throw new Error('Response stream ended without a finish reason. '+raw.slice(0,96));
+        if(reason==='error')throw new Error('Provider returned an error finish. '+raw.slice(0,96));
+        if(typeof reason!=='string'||!reason)throw new Error('Response stream ended without a finish reason.');
+        if(reason==='other'&&!raw){
+          if(!plainFrames||!visibleText||openText.size||openReasoning.size||localInput||tool)throw new Error('Response stream ended without a finish reason.');
+          checkEof=true;
+        }
         complete=true;
       }
       size+=cherryPartBytes(part,67108864-size);
       if(size>67108864||chunks.length>=120000)throw cherryLocked('回复超出断流保护缓存，请缩短输出或关闭无限重试');
       if(!tool && part.type==='text-delta' && typeof part.delta==='string')update?.(part.delta);
       chunks.push(part);
-      if(complete)break;
+      if(complete&&!checkEof)break;
     }
     if(providerFailure)throw providerFailure;
     if(!complete)throw new Error('Response stream ended without a finish reason.');
@@ -289,7 +314,7 @@ async function cherryWatchGenerate(doGenerate,params,ms=300000,recoverEmpty=true
     clearTimeout(timer);signal.removeEventListener('abort',cancel);parent?.removeEventListener('abort',relay);params.abortSignal=parent;
   }
 }
-function cherryStepModel(model,receipt,protect,publish,gate,onDispatch,recoverEmpty=true,idleMs=300000){
+function cherryStepModel(model,receipt,protect,publish,gate,onDispatch,recoverEmpty=true,idleMs=300000,allowPreview=true){
   if(!protect&&!receipt&&!gate&&!onDispatch)return model;
   async function guarded(params,dispatch){
     if(gate){await gate.wait(params.abortSignal);gate.validate()}
@@ -313,7 +338,7 @@ function cherryStepModel(model,receipt,protect,publish,gate,onDispatch,recoverEm
     wrapStream:({doStream,params})=>guarded(params,async()=>{
       const signal=params.abortSignal;
       signal?.throwIfAborted();
-      if(protect){const result=await cherryWatchStep(doStream,params,idleMs,publish,recoverEmpty);signal?.throwIfAborted();success();return result}
+      if(protect){const result=await cherryWatchStep(doStream,params,idleMs,publish,recoverEmpty,allowPreview);signal?.throwIfAborted();success();return result}
       const response=await doStream();
       let failed=false;
       return {...response,stream:response.stream.pipeThrough(new TransformStream({transform(part,controller){

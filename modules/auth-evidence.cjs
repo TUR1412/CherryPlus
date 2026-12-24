@@ -52,7 +52,7 @@ function cherryObserveAuth(health,receipt,error,probe=false){
     const current=getTerminalModelError(error);
     if(Number(current?.statusCode??current?.status)!==401||current.errorSource==='local'||current.name==='AbortError')return;
     const f=cherryBaseFailure(current);
-    if(f.policy||f.facts.quoted||f.facts.relay||f.facts.untrustedCause||f.facts.hardQuota||f.facts.sharedBilling)return;
+    if(f.policy||f.facts.noRetry||f.facts.localSource||f.facts.fieldError||f.facts.quoted||f.facts.relay||f.facts.untrustedCause||f.facts.hardQuota||f.facts.sharedBilling)return;
     const result=f.facts.accountState;
     if(result){health.fail(receipt,result.kind,401,{code:result.code,detail:result.detail,source:probe?'check':'request'});return}
     const reason=cherryVerdictText(f,401);

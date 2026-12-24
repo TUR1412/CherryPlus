@@ -198,11 +198,10 @@ function useCherryKeyActions({providerId,open,state,rows,persist,cherryManageKey
     });
   }
   const switches=cherrySwitchScope(state,filtered,selection,metadata,providerId);
-  switches.begin=(action,entry)=>{
+  const reviewSwitch=spec=>{
     const session=live.current;
-    if(!session||session.providerId!==providerId||ticket.current)return;
-    const spec=switches.preview(action,entry);
     if(!spec){setReport('未更改。请检查当前异常、选择范围和启用状态。');return}
+    if(!session||session.providerId!==providerId||ticket.current)return;
     const {summary:next,request}=spec;
     const valid=()=>session===live.current&&ticket.current?.next===next;
     const run=async()=>{
@@ -215,8 +214,8 @@ function useCherryKeyActions({providerId,open,state,rows,persist,cherryManageKey
           selection.clear();setReport('列表或异常状态已变化，本次未修改。请重新确认。');return;
         }
         if(result?.changed!==true||result.enabled!==next.after||result.up!==next.up||result.down!==next.down||result.skip!==next.skip)throw Error();
-        selection.clear();afterSwitch(action);
-        setReport((action==='restore'?'已恢复 · ':action==='only'?'仅启用 '+next.ordinals+' · ':'')+
+        selection.clear();afterSwitch(next.action);
+        setReport((next.action==='restore'?'已恢复 · ':next.action==='only'?'仅启用 '+next.ordinals+' · ':'')+
           '现启用 '+next.after+' / '+next.total+' 把'+(next.skip?' · 跳过异常 '+next.skip+' 把':''));
       }catch{
         if(valid())setReport('无法确认保存结果，请刷新核对，不要重复操作。');
@@ -229,6 +228,8 @@ function useCherryKeyActions({providerId,open,state,rows,persist,cherryManageKey
     };
     ticket.current={next,run};setReport('');setReview(next);
   };
+  switches.begin=(action,entry)=>{const session=live.current;if(!session||session.providerId!==providerId||ticket.current)return;reviewSwitch(switches.preview(action,entry))};
+  switches.beginAll=action=>{const session=live.current;if(!session||session.providerId!==providerId||ticket.current)return;reviewSwitch(switches.previewAll(action))};
   function prepare(kind,entries,run){
     if(ticket.current||!entries.length||live.current?.providerId!==providerId)return;
     const next={kind,count:entries.length,off:entries.filter(k=>!k.isEnabled).length,multi:matched>32,

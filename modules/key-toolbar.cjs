@@ -12,15 +12,20 @@ function KeyHealthTools({state,tab,select,query,search,panel,notice,mode,locate,
   const hint=report||notice,manage=panel==='manage'||selection.active,authCount=state.index.records.length;
   const filtering=!!query||tab!=='all'||healthyOnly;
   const compact={fontSize:11,padding:'3px 7px',borderRadius:6,lineHeight:'17px',whiteSpace:'nowrap'};
-  const total=matched>32?'跨全部分页':'当前筛选';
+  const total=matched>32?'跨全部分页':'当前筛选',whole=state.items.length?'全部密钥 · '+state.items.length+' 把':'暂无密钥';
   return h('section',{'aria-label':'密钥管理工具','aria-busy':!!progress,style:{display:'grid',gap:9,minWidth:0,fontSize:12,lineHeight:'18px',fontVariantNumeric:'tabular-nums'}},
     h('div',{style:{...row,justifyContent:'space-between'}},
       h('div',{style:row},
         h(Button,{type:'button',size:'sm',variant:'outline',disabled:disabled||selection.active,style:button,onClick:()=>mode('import')},icon(Plus),'一键导入'),
-        h(Button,{type:'button',size:'sm',variant:manage?'secondary':'outline',disabled,style:button,'aria-expanded':manage,onClick:()=>mode(manage?'':'manage')},'一键管理',icon(manage?ChevronDown:ChevronRight,13))),
+        h(Button,{type:'button',size:'sm',variant:manage?'secondary':'outline',disabled,style:button,'aria-expanded':manage,onClick:()=>mode(manage?'':'manage')},'更多管理',icon(manage?ChevronDown:ChevronRight,13))),
       h('div',{style:{...row,gap:3,marginLeft:'auto'}},h('span',{className:muted},'全局自动停用'),
-        h(HelpTooltip,{content:'明确的账户未启用、暂停或封禁会标红，并按此开关停用对应密钥。普通 401 仅待核实，凭证无效需 1 小时内 3 次独立失败。不会自动测活。'}),
+        h(HelpTooltip,{content:'确认账户未启用、暂停或封禁后停用对应密钥。明确余额不足且有可用备用密钥时也会停用，除非该服务商已选“仅提醒”。普通 401 只提示，凭证无效需 1 小时内 3 次独立失败。'}),
         h(Switch,{size:'xs',checked:automatic===true,'aria-label':'自动停用故障密钥',disabled,onCheckedChange:v=>void setAuto(v).catch(()=>toast.error('设置未保存'))}))),
+    !review&&!progress?h('div',{role:'group','aria-label':'当前服务商 · 全部 API 密钥一键启用或关闭',className:'rounded-md border border-border/70 bg-muted/20',style:{display:'flex',alignItems:'center',justifyContent:'space-between',gap:6,flexWrap:'wrap',padding:'7px 9px'}},
+      h('div',{style:{display:'grid',gap:1}},h('strong',{style:{fontSize:12}},'全部密钥 · '+state.items.length+' 把'),h('span',{className:muted,style:{fontSize:11}},'异常标红项启用时自动跳过 · 一次保存')),
+      h('div',{style:{...row,gap:5}},
+        h(Button,{type:'button',size:'sm',variant:'outline','aria-label':'一键启用当前服务商全部可用密钥',title:'一次事务启用本服务商所有可用密钥；红标异常项会跳过',disabled:disabled||selection.active||!switches.ready||!switches.allSafe||!switches.allOn,style:{...button,color:'var(--primary)',fontWeight:600},onClick:()=>switches.beginAll('on')},'一键启用全部'),
+        h(Button,{type:'button',size:'sm',variant:'outline','aria-label':'一键关闭当前服务商所有已启用密钥',title:'一次事务关闭本服务商全部已启用密钥；将逐步确认是否关闭到零把',disabled:disabled||selection.active||!switches.ready||!switches.allSafe||!switches.allOff,style:{...button,color:'var(--destructive)'},onClick:()=>switches.beginAll('off')},'一键关闭全部'))):null,
     !review&&!progress?h('div',{role:'group','aria-label':'当前服务商的余额策略',style:{...row,justifyContent:'space-between',gap:4,padding:'6px 8px'},className:'rounded-md border border-border'},
       h('div',{style:{...row,gap:4}},h('span',{style:{fontWeight:550}},'余额不足仅提醒'),
         h(HelpTooltip,{content:'只对当前服务商生效。开启后，新的余额不足提示不再标红或自动停用，不加入异常批处理。原有停用状态不变，认证、权限和计费限制仍按原规则处理。'})),

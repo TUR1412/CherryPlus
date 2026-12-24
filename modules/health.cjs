@@ -37,7 +37,7 @@ function createLocalHealth(service, preferences) {
     if(rows().some(x=>x?.p===p&&x.k===k&&x.historical!==true))return;
     if(balanceOrder.size>=2048&&!balanceOrder.has(tag))balanceOrder.delete(balanceOrder.keys().next().value);
     balanceOrder.set(tag,order);
-    balanceQueue.set(tag,{p,k,status:[402,403,429].includes(status)?status:0,at:Date.now()});scheduleBalance();
+    balanceQueue.set(tag,{p,k,status:Number.isInteger(status)&&status>=400&&status<=599?status:0,at:Date.now()});scheduleBalance();
   }
   function updateNotes(){
     noteTimer=undefined;
@@ -141,6 +141,14 @@ function createLocalHealth(service, preferences) {
           const list=service.getApiKeys(p),entry=list.find(x=>x.id===k);
           if(!entry||!entry.key||list.filter(x=>x.id===k||x.key===entry.key).length!==1)return;
         }
+      }catch{return}
+    }
+    if(reason==='balance'&&diagnostic?.source==='request'){
+      if(!current(receipt))return;
+      try{
+        const list=service.getApiKeys(p),entry=list.find(x=>x.id===k);
+        if(!entry?.isEnabled||!entry.key||list.filter(x=>x.id===k||x.key===entry.key).length!==1)return;
+        if(diagnostic.keepEnabled||!list.some(x=>x.isEnabled&&x.id!==k)){adviseBalance(r,status);return}
       }catch{return}
     }
     r.seen=true;

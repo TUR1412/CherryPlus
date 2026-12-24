@@ -1,58 +1,75 @@
-# Build & verification · 构建与验证
+# CherryPlus 3.6.7 · Build and verification
 
-[简体中文](README.md) · [English](README.en.md) · [Changes](CHANGELOG.md)
+[简体中文](README.md) · [English](README.en.md) · [Changelog](CHANGELOG.md)
 
-## 3.6.2 · Windows x64 · Cherry Studio 2.2.10
+## Version architecture
 
-仅适配下列 Windows x64 官方主程序、原始 ASAR 和已签名的终端辅助程序。启动器在应用增强前单独核验安装目录内的辅助程序，不替换该文件。构建与回归只使用原件、合成命令和隔离目录。`verify-2210-terminal.cjs` 用内存中的模拟通信验证清理回执、准入失败、重复请求和 Host 失联，覆盖缺失、过期、部分确认和超时。模拟测试不会执行 Shell 命令。
+- The reusable feature implementation is packaged once into `resources/cherryplus/3.6.7/main.cjs` and `renderer.mjs`.
+- `adapters/2211-*.cjs` contains only Windows 2.2.11 host paths, import bindings and small loading/data-interface bootstraps.
+- A build accepts only a verified official Windows x64 host. All other interface fingerprints fail before an install.
+- A future version requires a small, reviewed adapter map when the original entry points move. The feature core is not recopied through each minified asset.
+- `adapt.cjs` inventories the host and serializes the core manifest; explicit directory and branch output keep development copies separate.
 
-This 3.6.2 release targets the pinned Windows x64 2.2.10 pair only. Original artifacts, credential checks and user data are not part of the build. Use Node 22 to serialize helpers and Bun to validate syntax. The C# launcher independently verifies the full generated archive before installation. The test harness copies stock inputs to a temporary lab, never launches the client and checks restoration byte for byte. The launcher is unofficial and unsigned. Use the [v3.5.7 build guide](https://github.com/TUR1412/CherryPlus/blob/v3.5.7/BUILD.md) only with the matching historical tag.
+## Requirements and quick compatibility
 
-| SHA-256 · 文件 / File | Digest |
-|---|---|
-| 官方 / Official Cherry Studio.exe | `3161d7395fff621cc10bb60861adbf17695e6ffd66780599ddcd2792aad06f22` |
-| 官方 / Original app.asar | `2eb4202e7922fc39f510ba9f9e54d360494638550dae7cfe9df027b64f85784a` |
-| 已签名的辅助程序 / Installed signed terminal-scope.exe | `a85b5bd56d8eb1b68d57c3160b11be55c0a340e420424e7f56deeff8c04bccb7` |
-| Rules.json | `69f67e78a59cc0d64596025082ca1655f7098d35708bfea291791f44e5a19c4c` |
-| 增强封包 / Patched app.asar | `84468fce0c5e8d8450fb1eb791890ad05f5305c18b537c59fcc08b71acb8ff46` |
-| 下载文件 / Distributed CherryPlus.exe | `04cbb872d16cd67575266682a6385643204156c627ce9ad88760d4968929817e` |
-
-## 离线验证 / Offline checks
-
-使用源码根目录，未安装标准路径时可将 `CHERRY_STOCK_ASAR` 指向上述原始文件。不要使用已修改的封包。以下脚本将编译结果写入本地目录，不覆盖仓库中的发布文件。
-
-Run from the source root. If needed, point `CHERRY_STOCK_ASAR` to a matching, unmodified original. The launcher lab needs the installed matching host and either the original archive or its verified backup. Outputs stay separate from the published executable.
+Node 22, Bun 1.4 and the x64 .NET Framework C# compiler are required. The compatibility probe never writes to the installed application:
 
 ```powershell
-# From the source root; Node 22, Bun 1.4, Windows x64 and .NET Framework 4.8.
-$ErrorActionPreference = 'Stop'
-function Assert-Exit { if ($LASTEXITCODE -ne 0) { throw "Exit: $LASTEXITCODE" } }
-foreach ($suite in (Get-ChildItem -File -Filter 'verify-2210-*.cjs')) {
-  node $suite.FullName
-  Assert-Exit
-}
-$out = 'local/build362'
-node build-rules.cjs $out
-Assert-Exit
-Copy-Item -LiteralPath @('Asar.cs','PatchEngine.cs','Program.cs','LauncherInstall.cs','TestLauncher.cs','cherry.ico','CherryPlus.manifest','build.ps1') -Destination $out
-& "$out/build.ps1" -Test
-Assert-Exit
-$rules = Get-Content "$out/Rules.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-if ((Get-FileHash "$out/Rules.json").Hash -ne '69f67e78a59cc0d64596025082ca1655f7098d35708bfea291791f44e5a19c4c' -or $rules.target -ne '84468fce0c5e8d8450fb1eb791890ad05f5305c18b537c59fcc08b71acb8ff46') { throw 'Unexpected rules or ASAR digest' }
-& "$out/TestLauncher.exe" $rules.target
-Assert-Exit
+node adapt.cjs "$env:LOCALAPPDATA\Programs\Cherry Studio" local/probe2211 --probe
 ```
 
-仅运行测试不会替换客户端。正式启用前保存工作并退出托盘；按住 Shift 打开增强版，可进入管理页面还原同版本官方原件。测试不代表真实模型请求、Electron 交互或 GitHub CI。
+A recognized host can be rebuilt and tested into an explicit candidate directory:
 
-发布验证使用 Node 22.14.0、Bun 1.4.4 及 .NET Framework x64 编译器；提供上一版已知启动器作为第四个测试参数时共 54 项。不同构建时间的 EXE 字节可能不同，核对重建结果时以规则与封包哈希为准。
+```powershell
+node adapt.cjs "$env:LOCALAPPDATA\Programs\Cherry Studio" local/candidate363
+```
 
-Release 3.6.2 checks use Node 22.14.0, Bun 1.4.4 and the x64 .NET Framework compiler. The 54-check run also supplied a recognized previous launcher as the fourth test argument. Local EXE builds may differ in timestamps. Compare the rules and patched archive digests for reproducibility. The distributed executable must match SHA256SUMS.
+The command inventories host interfaces, checks generated modules for dependencies on the build checkout, runs offline core suites and an isolated Electron/React smoke test, builds the launcher and installer harness, then exercises installation, tamper refusal, running-client protection and byte-for-byte restore. A failed or unknown host produces a compatibility report and stops before changing the installation.
 
-## Windows 终端验证 / Windows terminal checks
+## Reproduce this 3.6.7 host map
 
-在隔离目录中载入最终 ASAR 的 TerminalService 与 TerminalHost，使用进程内通信、合成工作区记录和安装目录里的官方辅助程序。对照组与候选组都执行返回 31 的短命令，保留输出。对照组第五次启动触发 `capacity_exceeded`。候选组连续运行 128 次，另运行 PowerShell 和 Bash 各 4 次、12 次 ConPTY、4 个并发任务、释放后的 1 次新任务及 1 个含子进程的任务。四个任务同时运行时第五个仍被拒绝。根进程退出 250 毫秒后，仍在运行的子进程继续占用名额。最终 154 个任务均确认清理，剩余占用和未确认记录均为零。
+The verified official Windows x64 inputs have the following pinned identities:
 
-The isolated Windows run loaded TerminalService and TerminalHost from the final archive. It used in-process IPC, synthetic lease storage and the original signed helper. The baseline rejected launch five. The candidate ran 128 consecutive short commands, four PowerShell and four Bash commands, 12 ConPTY sessions, four concurrent tasks, a new task after cleanup and a task with a surviving child. A fifth concurrent pipe was still refused. The surviving child kept its lease 250 ms after root exit. All 154 admitted tasks finished with confirmed cleanup and no residual leases.
+| Input / Output | SHA-256 |
+|---|---|
+| Original `Cherry Studio.exe` | `9656592236c5c133a5544662c97f206505bef8bd090cf347331db6febf7dd854` |
+| Original `app.asar` | `7d51c4cab158fc070e940daad83ee45700c561b5aa23295cf99b62efc76cc347` |
+| Launcher `CherryPlus.exe` | `aec0de2744fd5c341b466952b9d028e5b4b3a7b03f31a2747e163a76ca001596` |
+| Verified rebuild `app.asar` | `4fde6ca12e2780898cbe22912fcaabbcf0ccbfde3465f74bfea1821a0bc2ba0b` |
+| Sidecar `main.cjs` | `24d65f97f987a450d77c4aae1bbe69d56cbeed4c8faddc92e0a873c686d1f302` |
+| Sidecar `renderer.mjs` | `d173f65692a4343c2e585baa8a98b48c8db9222ef2b30657168ab8c7cb400c0f` |
+| Generated `Rules.json` | `6aaf06d42c7d35788e6b137c6663458be3becc9ef87b6be857279ae960744cef` |
 
-The offline terminal suite uses simulated transports and never launches a shell. The Windows run above was a separate local integration check. Full Electron UI behavior, live model calls and upstream CI remain outside these checks. The previous-launcher upgrade test used the matching 3.6.1 archive, receipt and launcher.
+Clean host rebuild:
+
+```powershell
+node build-rules.cjs local/build363
+$ErrorActionPreference = 'Stop'
+Copy-Item -Path '*.cs','cherry.ico','CherryPlus.manifest','build.ps1' -Destination local/build363
+& 'local/build363/build.ps1' -Test
+if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+node verify-core-runtime.cjs local/build363
+node verify-core-provider.cjs local/build363
+node verify-core-renderer.cjs local/build363
+node verify-core-electron.cjs local/build363
+```
+
+## What is verified
+
+| Suite | Coverage |
+|---|---|
+| Runtime, 27 synthetic cases | Unknown errors and unfamiliar status codes default to recovery; streamed errors; exact sanitized details; cancellation; no-retry and security/account evidence; cooldown; parameter repair; 200-key failover; child invocation path; tool-side-effect and retry-status lifecycle |
+| Provider service, 6 groups | CRUD, synchronous writes and rollback, 1,000-item review, authenticated bulk actions, historical issue cleanup, balance advisories, late-result isolation and native round robin starting at key 150 |
+| Renderer, 11 groups | 231-key ordering and cross-page actions, 1,000-key search/pagination, deduplicated import, issue/history states, key-start bookmark, provider isolation, confirmation/submit guards |
+| Electron/React, 8 checks | External ESM/CJS loading under the target Electron runtime; real React 19.3.1; original 2.2.11 key draft/display rows; first-page rendering; key lookup; cross-provider state reset; masked credentials; exact live retry text |
+| Launcher | Original-package identity; paired external modules; missing/tampered module refusal; reapplication of the verified official bytes after a previous direct-launch choice; preservation of explicit direct choice after restore; atomic installation and cleanup; occupied-app refusal; unknown-version protection; previous launcher retention; byte-for-byte restore |
+
+All fixtures use synthetic IDs and credentials. The test client uses an empty, isolated data path and does not start the live user process or make provider calls. Error-status text is sanitized before becoming UI data. Unknown production errors are retried by policy, not echoed raw into persistent logs or preferences.
+
+## Install after the candidate passes
+
+The installer writes the external modules atomically before swapping the verified ASAR. It refuses to replace a running Cherry Studio process. The user-authored launcher is unsigned; the official, signed executable is unchanged. A compatible direct-launch marker from the previous launcher does not block explicit activation of this verified host and is removed only as part of a successful installation. Restoring and choosing Direct still works.
+
+After the current process is fully closed, launch the installed enhanced entry and choose **Recheck / install enhancement** if prompted. Hold Shift for maintenance and matching-stock restore. The running executable cannot be hot-swapped by this workflow.
+
+The existing 2.2.10 terminal patch, older tracked development modules, and prior session materials are retained separately for history but are not part of the 3.6.7 core or adapter manifest.

@@ -16,7 +16,7 @@ function cherryBaseFailure(error) {
 }
 function cherryKeyVerdict(failure) {
   const {error:err,policy}=failure;
-  if(policy || !err || typeof err!=='object')return;
+  if(policy||failure.facts?.fieldError||failure.facts?.localSource||!err||typeof err!=='object')return;
   const status=Number(err.statusCode??err.status);
   if(cherryBalanceFallback(failure.facts))return 'balance';
   if(!ai.APICallError.isInstance(err)&&!err.data?.error&&!err.error?.code&&!err.code)return;
@@ -24,7 +24,7 @@ function cherryKeyVerdict(failure) {
 }
 function cherryVerdictText({text,facts},status) {
   if(facts){
-    if(facts.denied||facts.noRetry||facts.hardQuota||facts.untrustedCause||facts.sharedBilling||facts.quoted)return;
+    if(facts.localSource||facts.fieldError||facts.denied||facts.noRetry||facts.hardQuota||facts.untrustedCause||facts.sharedBilling||facts.quoted)return;
     text=facts.localText;
   }
   if(![400,401,402,403,429].includes(status))return;
@@ -33,7 +33,7 @@ function cherryVerdictText({text,facts},status) {
   if(/(?:account|user|project|organi[sz]ation|workspace)[_ -]?(?:is[_ -]?)?(?:banned|blocked|suspended|deactivated|disabled|balance|quota|limit|insufficient)|(?:账户|账号|用户|项目|组织).{0,12}(?:封禁|冻结|停用|禁用|余额|欠费|额度)/i.test(text))return;
   if(/(?:api[_ -]?key|token)[_ -]?(?:is[_ -]?)?(?:banned|blocked|suspended|deactivated|disabled)|(?:令牌|密钥|api ?key).{0,12}(?:封禁|冻结|已被禁用|被停用|已禁用)/i.test(text))return 'blocked';
   if(/invalid[_ -]?api[_ -]?key|incorrect api key|api[_ -]?key[_ -]?(?:is[_ -]?)?(?:invalid|expired|not[_ -]?found|revoked)|(?:无效的|已过期的)(?:密钥|令牌|api ?key)|(?:令牌|密钥|api ?key).{0,6}(?:无效|已过期|不存在|已撤销)/i.test(text))return 'invalid';
-  if(/(?:api[_ -]?key|token|密钥|令牌)[_ :\u3000-]{0,3}(?:(?:remaining|可用|剩余)[_ -]?)?(?:balance|credits?|quota|余额|额度|配额)[_ -]?(?:is[_ -]?)?(?:exhausted|depleted|insufficient|empty|zero|(?:已|为|已被|已经)?(?:不足|用尽|耗尽|用完|零|0))|insufficient[_ -](?:api[_ -]?key|token)[_ -](?:balance|credits?|quota)/i.test(text))return 'balance';
+  if(/(?:api[_ -]?key|token|密钥|令牌)[_ :\u3000-]{0,3}(?:(?:remaining|可用|剩余)[_ -]?)?(?:balance|credits?|quota|余额|额度|配额)[_ -]?(?:is[_ -]?)?(?:exhausted|depleted|insufficient|empty|zero|(?:已|为|已被|已经)?(?:不足|用尽|耗尽|用完|零(?![点一二三四五六七八九])|0(?:[.．]0+)?(?![\d.．,，][0-9]|\d|[eE][+-]?\d)))|insufficient[_ -](?:api[_ -]?key|token)[_ -](?:balance|credits?|quota)/i.test(text))return 'balance';
 }
 function cherryTransient(cause,codes,rows,p) {
   const details=cherryFailure(cause);
@@ -64,13 +64,13 @@ function cherryRouteMessage(error,configured){
   const detail=({chat:'SDK 请求路径为 Chat Completions，请检查模型固定协议与请求地址',responses:'SDK 请求路径为 Responses，但服务商返回账户只支持 Chat，请核对工具权限或网关路由','chat-config':'客户端选中 Chat，未确认出站路径，请核对模型固定协议','responses-config':'客户端选中 Responses，未确认出站路径，请核对服务商工具能力','responses-event':'收到 Responses 错误事件，未确认出站路径'})[source]||'未确认本次请求的协议';
   return cherryLocked('工具调用需要 Responses。'+detail+'。没有可继续的兼容密钥，未停用任何密钥。');
 }
-function cherryRetryPlan(err,attempt,backoff,failedKey=false,cfg={}){
-  const now=Date.now(),facts=cherryFacts(err),timing=cherryRetryTiming(err,facts,now);
+function cherryRetryPlan(err,attempt,backoff,failedKey=false,cfg={},observed){
+  const now=Date.now(),facts=cherryFacts(err),timing=observed??cherryRetryTiming(err,facts,now);
   const shared=cherrySharedQuota(facts),rate=facts.status===429||facts.nestedRate,softQuota=cherrySoftQuota(facts)||cherryBalanceFallback(facts);
   const fast=cfg.localLoop===true&&!shared&&!softQuota&&!failedKey&&cherryFastMode(facts,cfg);
   const base=fast?cherryFastDelay(attempt,backoff,rate):backoff?Math.min(60000,3000*2**Math.min(5,attempt)):3000;
-  const local=failedKey?0:shared?30000:softQuota?60000:timing.floor>0&&!fast?3000:base;
-  const floor=shared?Math.max(30000,timing.floor):softQuota?Math.max(60000,timing.floor):timing.floor;
+  const local=failedKey?0:softQuota?60000:shared?30000:timing.source?.startsWith('advisory-')?timing.floor:timing.floor>0&&!fast?3000:base;
+  const floor=softQuota?Math.max(60000,timing.floor):shared?Math.max(30000,timing.floor):timing.floor;
   const independent=!shared&&timing.keyOnly&&floor>0&&(failedKey&&cherryBalanceFallback(facts)||cfg.localLoop&&rate&&cfg.localIndependent===true&&cherryFastEligible(facts));
   const wait=Math.max(local,floor);
   const delay=Number.isFinite(wait)&&wait<=2147483647?Math.ceil(wait):null;

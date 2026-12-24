@@ -2,9 +2,10 @@
 // Emitted into the main-process wrapper. Only consult whitelisted response fields.
 // All durations and deadlines at this boundary are milliseconds. No wall-clock sleep here.
 function cherryRetryTiming(err,facts,now){
-  let floor=0,keyOnly=false,shared=!!facts.sharedBilling||!!facts.nestedRate;
+  let floor=0,headerFloor=0,bodyFloor=0,keyOnly=false,shared=!!facts.sharedBilling||!!facts.nestedRate;
   const seen=new Set();
-  const extend=ms=>{if(ms>0)floor=Math.max(floor,ms)};
+  const extend=ms=>{if(ms>0&&Number.isSafeInteger(Math.ceil(ms))){bodyFloor=Math.max(bodyFloor,ms);floor=Math.max(floor,ms)}};
+  const header=ms=>{if(ms>0&&Number.isSafeInteger(Math.ceil(ms))){headerFloor=Math.max(headerFloor,ms);floor=Math.max(floor,ms)}};
   const factor=unit=>/^(?:ms|millisecond|毫秒)/.test(unit)?1:/^(?:s|秒)/.test(unit)?1000:/^(?:m|分)/.test(unit)?60000:/^(?:h|小时)/.test(unit)?3600000:86400000;
   // Consume adjacent units (1m30s, 1 minute and 30 seconds, 1 分 30 秒).
   // A bounded, forward-only parser prevents an unrelated duration later in the response being added.
@@ -62,6 +63,8 @@ function cherryRetryTiming(err,facts,now){
     if(typeof o!=='object'||seen.has(o))return;
     seen.add(o);
     if(Array.isArray(o)){for(const v of o.slice(0,8))visit(v,depth+1);return}
+    // A nested property called responseHeaders in a JSON payload is only a hint.
+    // The adapter unwraps the terminal transport error before entering this function.
     const source=o.responseHeaders;
     if(source&&typeof source==='object'){
       const h=Object.create(null);
@@ -70,17 +73,18 @@ function cherryRetryTiming(err,facts,now){
         if(!/^(?:retry-after(?:-ms)?|(?:x-)?rate-?limit-(?:reset|remaining|scope)(?:-requests|-tokens)?)$/.test(name))continue;
         h[name.replace('rate-limit-','ratelimit-')]=value;
       }
-      extend(time(h['retry-after']));
-      if(/^\d+(?:\.\d+)?$/.test(String(h['retry-after-ms']??'')))extend(Number(h['retry-after-ms']));
+      const deadline=depth===0?header:extend;
+      deadline(time(h['retry-after']));
+      if(/^\d+(?:\.\d+)?$/.test(String(h['retry-after-ms']??'')))deadline(Number(h['retry-after-ms']));
       const objectCode=[o.code,o.type,o.error_code,o.errorCode].filter(x=>typeof x==='string').join(' ').toLowerCase();
       const isRate=facts.nestedRate||o.status===429||o.statusCode===429||facts.status===429||/rate[_ -]?limit|too[_ -]many[_ -]requests/.test(objectCode);
       if(isRate){
         for(const prefix of ['ratelimit-','x-ratelimit-']){
           const scope=h[prefix+'scope'];
-          if(scope!=null){if(/^(?:api[-_ ]?key|key|credential)$/i.test(String(scope).trim()))keyOnly=true;else shared=true}
+          if(depth===0&&scope!=null){if(/^(?:api[-_ ]?key|key|credential)$/i.test(String(scope).trim()))keyOnly=true;else shared=true}
           for(const suffix of ['','-requests','-tokens']){
             if(Number(h[prefix+'remaining'+suffix])>0)continue;
-            extend(time(h[prefix+'reset'+suffix],true));
+            deadline(time(h[prefix+'reset'+suffix],true));
           }
         }
       }
@@ -103,6 +107,6 @@ function cherryRetryTiming(err,facts,now){
   }
   for(const hit of text.matchAll(/(\d+(?:\.\d+)?\s*(?:毫秒|分钟|分|秒|小时|天)(?:\s*\d+(?:\.\d+)?\s*(?:毫秒|分钟|分|秒|小时|天)){0,4})\s*后(?:再试|重试|再请求)/g))extend(duration(hit[1]).ms);
   if(/(?:shared|organi[sz]ation|workspace|project|per[_ -]?(?:ip|user)|account[_ -]?(?:wide|level|quota|billing|spend|usage)|(?:账户|账号|组织|项目).{0,12}(?:共享|统一|全局)|(?:共享|全局|组织|项目).{0,12}(?:账户|账号|额度|配额))/.test(text))shared=true;
-  return {floor:Math.ceil(floor),keyOnly:(keyOnly||!!facts.keyScope)&&!shared,shared};
+  return {floor:Math.ceil(headerFloor||floor),headerFloor:Math.ceil(headerFloor),bodyFloor:Math.ceil(bodyFloor),keyOnly:(keyOnly||!!facts.keyScope)&&!shared,shared};
 }
 module.exports={cherryRetryTiming};

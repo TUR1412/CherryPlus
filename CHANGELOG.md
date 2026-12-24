@@ -2,6 +2,81 @@
 
 [简体中文](README.md) · [English](README.en.md) · [Build & verification](BUILD.md)
 
+## 3.6.7 — 独立核心收官版：全链路恢复、子代理弹性、余额识别与实时状态条 · Cherry Studio 2.2.11 · Windows x64
+
+### 中文
+
+- **全链路无限恢复与流式边界保护**：统一覆盖普通聊天、Agent 主会话与子代理调用；识别中断流、缺失 finish 事件、空回复及无进展超时，同时保留普通兼容结束流不误触发重放；对手动中断、明确策略/权限拒绝、服务商禁止重试、硬性账单上限以及已完成或无法确认的工具副作用严格停手。
+- **自适应限流与协议头优先**：严格遵守协议级 `Retry-After` 及作用域重置头；仅在纯正文模板限流提示场景下按有限节奏试探，避免被百年级静态模板提示无限期锁死，且不绕过共享账单或服务端明确冷却。
+- **子代理并发排队与早失败恢复**：接入原生并发上限提供 FIFO 队列与同调用去重，支持取消排队项、继续对话等待容量以及子代理首包前失败自动重试，同时保留原生计费预算、取消边界与单次最终投递。
+- **多形态余额不足识别与自动停用**：覆盖 New API 预留余额不足、本地化网关包装、非标状态码与嵌套错误消息，支持自动停用并无缝切换下一把有效 Key、最后一把保底等待恢复、单服务商“余额仅提醒”开关及旧请求结果隔离，不误伤参数回显、共享额度或引用文本。
+- **实时重试状态与可展开脱敏记录**：展示等待倒计时、发起中耗时与受限条数的脱敏历史摘要，支持中英文、辅助功能与减弱动态偏好，不泄露密钥、URL、邮箱或路由编号。
+- **安装器与版本安全**：面向已核验的官方 2.2.11 Windows x64；支持从已核验的 3.6.3–3.6.6 增强包升级，部署前双侧核心校验并原子切换，支持按住 Shift 逐字节还原官方原包。
+- **隔离验证**：全部使用合成数据与独立环境完成离线运行时、冷却、子代理、余额、聊天流、网关、密钥服务、渲染器、Electron 45.8.2 / React 19.3.1 与启动器安装/回滚回归。
+
+### English
+
+- **End-to-end unlimited recovery & stream-boundary safety**: Unifies recovery across chat, Agent runs and subagent calls; detects interrupted streams, missing finish signals, empty replies and idle timeouts while preserving normal compatible finishes; stops strictly on user cancellation, explicit safety/permission refusals, provider no-retry directives, hard billing limits, and completed or uncertain tool side effects.
+- **Adaptive cooldown with protocol-header precedence**: Honors authoritative `Retry-After` and scoped reset headers verbatim; allows bounded paced checks only for body-only template cooldown strings without bypassing shared billing or provider-wide holds.
+- **Subagent FIFO queueing & early-failure recovery**: Respects native concurrency caps with FIFO queueing, same-call deduplication, cancellable waiters, continuation queueing and pre-output failure retries while preserving native metering, cancellation and single final delivery.
+- **Broad balance-depletion detection & key health**: Handles New API reservation errors, localized gateway wrappers, nonstandard status codes and nested provider messages; supports auto-pause failover, last-key retention, per-provider balance-notice-only mode and stale-result isolation without false positives on parameter echoes, shared quotas or quoted errors.
+- **Live retry status & expandable sanitized history**: Displays live countdown, in-flight elapsed timer and bounded redacted history with bilingual labels, accessibility and reduced-motion support, without exposing credentials, URLs, emails or pool routing details.
+- **Safe installer & exact restore**: Targets the verified official 2.2.11 Windows x64 build; upgrades cleanly from verified 3.6.3–3.6.6 installations with sidecar verification and atomic commit, and restores the byte-identical official archive via Shift-launch.
+- **Isolated verification**: Verified with synthetic fixtures across offline runtime, cooldown, subagent, balance, chat-stream, gateway, key-service, renderer, Electron 45.8.2 / React 19.3.1 and launcher install/restore suites.
+
+[下载 / Download](https://github.com/TUR1412/CherryPlus/raw/refs/tags/v3.6.7/CherryPlus.exe) · [SHA-256](https://github.com/TUR1412/CherryPlus/blob/v3.6.7/SHA256SUMS) · [源码 / Source](https://github.com/TUR1412/CherryPlus/tree/v3.6.7) · [对比 / Compare](https://github.com/TUR1412/CherryPlus/compare/v3.6.2...v3.6.7)
+
+## 3.6.4 — 批量启停、拖放导入与安装自动复核 · Cherry Studio 2.2.11 · Windows x64
+
+### 中文
+
+- 密钥页顶部新增“一键启用全部”和“一键关闭全部”，始终作用于当前服务商所有密钥，不受搜索、筛选与分页影响。先核对完整列表快照，再由原生 ProviderService 一笔同步事务一起更新；不会逐把发请求。
+- 全量启用时跳过仍处于红标异常的密钥。关闭全部先展示影响，并确认是否关闭最后一把。取消确认不提交写入。1000 把模拟密钥回归确认每个方向只执行一次事务。
+- 把低频范围切换、多选与异常管理收进“更多管理”，清楚区分全服务商与当前筛选范围，收敛常用操作的可见按钮。
+- 导入支持直接粘贴多行文字、拖放文本和拖入单个 UTF-8 TXT 文件；上限 1 MB / 1000 把。显示新增、已有、重复、无效数量，密钥文本默认遮挡，重复操作防抖并合成一次提交。
+- 维持独立核心与薄适配；自动识别已安装、回执匹配的 3.6.3 增强包，从备份构建 3.6.4。核心预检后再原子切换，保留官方恢复和回滚路径。
+- 最终验证在 Electron 45.8.2 / React 19.3.1 隔离 UI 中覆盖一键入口、筛选下全量操作、粘贴／拖放、跨页多选与服务商隔离。完整从 3.6.3 增强包升级的安装器回归通过。未操作真实密钥或用户数据库。
+
+### English
+
+- Add prominent **Enable all** and **Close all** actions for every key in the current provider. Ignore search, filters and pagination; check the complete list snapshot and apply changes in one synchronous native ProviderService transaction instead of issuing per-key writes.
+- Skip active red-marked keys when enabling. Closing all shows the impact and confirms closing the last active key. Cancellation performs no write. Synthetic 1,000-key tests assert one transaction per action.
+- Move less frequent scoped switching, multi-select and issue controls under **More management**, clearly separating provider-wide actions from the filtered scope.
+- Support direct multiline paste, dropped text and one UTF-8 TXT file (up to 1 MB / 1,000 keys). Preview new, existing, duplicate and invalid counts; mask the key field and guard duplicate submissions so one batch is sent.
+- Retain the independent-core / thin-adapter design. Recognize an installed 3.6.3 archive only with a matching verified receipt, rebuild from its backup, preflight the modules, then switch atomically with official restore and rollback preserved.
+- Final Electron 45.8.2 / React 19.3.1 isolated UI tests cover the one-click controls, global scope under filters, paste/drop, cross-page selection and provider isolation. The full upgrade from an installed 3.6.3 enhancement passed. No real credentials or user database were used.
+
+本版本为本地构建，尚未创建公开标签。This build is local and has not been publicly tagged.
+## 3.6.3 — 独立核心 · Cherry Studio 2.2.11 · Windows x64
+
+### 中文
+
+- 将功能主体拆为独立的 `main.cjs` 与 `renderer.mjs`，通过小型版本映射接入原生服务及界面。核心不包含压缩变量名和资源文件名，后续升级复用功能主体。
+- 只保留无限重试、API 密钥管理、密钥健康与余额提醒。停止迁移协议预览、会话模型隔离、Agent 排序修复、独立测活界面、全局样式及旧终端补丁。
+- 未知异常默认进入持续恢复，覆盖普通生成、流式错误、断流、空回复和同一网关的 Agent／子调用。SDK 的 `isRetryable: false` 与未知状态码本身不会终止恢复。明确取消、权限或安全拒绝、服务商禁止重试、硬性账单限制及无法确认的工具副作用仍停止。
+- 在重试状态中保留真实错误文本和大小写，脱敏凭证、认证字段、地址及邮箱，并限制输出长度。备用模型构建的临时失败不会中断整个恢复链，长冷却可分段等待并随时取消。
+- 密钥管理保留搜索、32 行分页、原生轮询起点及定位、导入去重、跨页多选、批量启停、只启用所选与恢复组合。原生密钥选取函数和编辑行保持原样。
+- 健康归属、普通 401 待核实、明确账户状态、三次独立无效凭证证据及按服务商余额仅提醒继续生效。变更密钥时使旧回执失效，不使用真实密钥发测试请求。
+- 新增 `adapt.cjs`，统一版本识别、接口盘点、构建、核心回归、隔离 Electron 检查及安装还原验证。未核验的新版本仅生成诊断，不改官方安装。
+- 兼容升级行为随之修正：2.2.11 原版上此前保存的“直接启动”标记不会挡住已核验增强入口首次应用；备份、切换和核心校验成功后才移除该标记。用户还原官方封包后重新选择直启，仍按原样保留。
+- 独立核心先完成校验和原子发布，再切换 ASAR。运行中保护、未知文件保护、原件备份及回滚继续保留。核心损坏时保留官方还原入口。
+- 本地验证覆盖 27 组重试回归、6 组服务回归、11 组界面回归、8 项隔离 Electron／React 检查和 60 项安装器检查。验证只使用合成数据，完整用户配置下的真实服务商调用尚未验收。
+
+### English
+
+- Move feature implementations into independent `main.cjs` and `renderer.mjs` modules, connected through a small version-specific host map. The reusable core contains no minified bindings or bundled asset names.
+- Retain unlimited recovery, API key management, key health and balance notices. Exclude protocol previews, conversation model isolation, Agent ordering patches, a separate probe panel, global styling and the old terminal patch.
+- Retry unknown failures by default across generation, streams, empty replies and Agent/child calls through the same gateway. SDK `isRetryable: false` and unknown status codes alone cannot stop recovery. Preserve explicit cancellation, permission/safety refusals, provider no-retry instructions, hard billing restrictions and uncertain tool effects.
+- Show sanitized provider error details with original casing and bounded length. Preserve recovery when a fallback builder fails temporarily. Split long cooldown waits into cancellable intervals.
+- Preserve search, 32-row pagination, the native rotation start and bookmark, deduplicated imports, cross-page selection, batch toggles, exclusive groups and restoration. Native key selection and editing rows remain unchanged.
+- Preserve evidence attribution, unconfirmed 401 notes, explicit account states, three independent invalid-credential failures and provider-scoped balance-notice-only settings. Credential changes invalidate stale receipts. Tests use synthetic data.
+- Add `adapt.cjs` to inventory interfaces, build, run regressions, exercise an isolated Electron renderer and verify install/restore. An unknown build produces diagnostics without modifying the official installation.
+- A prior direct-launch choice on the exact official 2.2.11 bytes no longer blocks first activation through the verified 3.6.3 launcher. Clear it only after core verification and successful archive activation. A fresh Direct choice after restore remains honored.
+- Publish verified external modules atomically before switching the archive. Retain running-client protection, unknown-file protection, backups and rollback. Corrupt modules do not remove the restoration path.
+- Local checks cover 27 runtime groups, six service groups, 11 renderer groups, eight isolated Electron/React checks and 60 installer checks. Live provider calls with the user's complete profile remain outside this validation.
+
+此版本为本地构建，尚未创建公开发布标签。This version is a local build without a published release tag.
+
 ## 3.6.2 — Windows x64 · Cherry Studio 2.2.10
 
 ### 中文 · 短命令结束后释放终端名额

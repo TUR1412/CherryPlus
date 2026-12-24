@@ -8,14 +8,17 @@ using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 
 public static partial class PatchEngine {
-    public const string Revision = "cherry-local-3.6.2";
-    internal const string Version = "2.2.10";
+    public const string Revision = "cherry-local-3.6.7";
+    internal const string Version = "2.2.11";
     // The only supported official Windows x64 executable and ASAR pair.
-    internal const string Stock = "2eb4202e7922fc39f510ba9f9e54d360494638550dae7cfe9df027b64f85784a";
-    const string Host = "3161d7395fff621cc10bb60861adbf17695e6ffd66780599ddcd2792aad06f22";
+    internal const string Stock = "7d51c4cab158fc070e940daad83ee45700c561b5aa23295cf99b62efc76cc347";
+    const string Host = "9656592236c5c133a5544662c97f206505bef8bd090cf347331db6febf7dd854";
+    // 3.6.0–3.6.2 targeted 2.2.10 and cannot be predecessors of this stock archive.
     static readonly Dictionary<string,string> LegacyRevisions = new Dictionary<string,string>(StringComparer.Ordinal) {
-        {"561c09a6297c7765a48ab27ff92c9727db0fab8bb69cf1d69f65d30c5c1f888f","cherry-local-3.6.0"},
-        {"8f5366822ac3b4fa6c6142eef75b13d1006a9a0342aa2063f0007ed1820170b6","cherry-local-3.6.1"}
+        {"f7d9246c60d13b62bf4a6861c4db65a52051c418ee4e9952ba32e1392a5f2441","cherry-local-3.6.6"},
+        {"3e3ac553eec118af044781b36c6c812da59445dd38e83202e74074aa183a7b7a","cherry-local-3.6.5"},
+        {"46c59c1312b4fdf9bfdf787de7385965070a5185172defe2a219e00aeba6cb75","cherry-local-3.6.4"},
+        {"88b7d80f7ba32202296d792d57ce62f83372867ba4ed9cf6afd30d08643d9d20","cherry-local-3.6.3"}
     };
     public sealed class Receipt {
         public string stock {get;set;}
@@ -72,10 +75,12 @@ public static partial class PatchEngine {
         Check(Asar.ExpectedHash(backup)==hash,"增强版本与备份记录不符。");
         return "current";
     }
-    internal static string Inspect(string exe,string asar,string dir,string hash) {
+    internal static string Inspect(string exe,string asar,string dir,string hash,bool verifyCore=true) {
         CheckPaths(exe,asar,dir);
         HostCheck(exe);
-        return Detect(dir,hash);
+        string mode=Detect(dir,hash);
+        if(verifyCore && mode=="current")CoreInstall.Verify(asar);
+        return mode;
     }
     // Launch only: no files, settings or markers are changed. All modifying paths and --check
     // perform the full independent verification, including rebuilding the expected hash in memory.
@@ -86,7 +91,10 @@ public static partial class PatchEngine {
         string backup=Path.Combine(dir,Stock+".asar");
         CheckPath(backup,false);
         Check(File.Exists(backup)&&HashFile(backup)==Stock,"备份不可用。");
-        CheckHostVersion(exe);
+        string asar=Path.Combine(Path.GetDirectoryName(exe),"resources","app.asar");
+        CheckPaths(exe,asar,dir);
+        HostCheck(exe);
+        CoreInstall.Verify(asar);
         return true;
     }
     static void SaveReceipt(string dir,Receipt r){
@@ -113,23 +121,13 @@ public static partial class PatchEngine {
         guard();
         File.Replace(temp,path,null);
     }
-    // The signed Windows helper is outside app.asar. Pin its installed bytes independently.
-    internal static string ScopeFile(string asar) {
-        return Path.Combine(asar+".unpacked", "resources", "binaries", "win32-x64", "terminal-scope.exe");
-    }
-    static void CheckScope(string asar) {
-        const string expected="a85b5bd56d8eb1b68d57c3160b11be55c0a340e420424e7f56deeff8c04bccb7";
-        string file=ScopeFile(asar);
-        CheckPath(file,false);
-        Check(File.Exists(file) && HashFile(file)==expected,"终端辅助程序未通过 2.2.10 x64 校验。");
-    }
     static void CheckHostVersion(string exe){
         var info=FileVersionInfo.GetVersionInfo(exe);
         Check(Environment.Is64BitProcess && info.ProductName=="Cherry Studio" && info.FileVersion==Version,"主程序版本未适配。");
     }
     static void HostCheck(string exe){
         CheckHostVersion(exe);
-        Check(HashFile(exe)==Host,"主程序未通过 2.2.10 x64 版本校验。");
+        Check(HashFile(exe)==Host,"主程序未通过 2.2.11 x64 版本校验。");
         byte[] marker=Encoding.ASCII.GetBytes("dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX");
         using(var s=File.OpenRead(exe)){
             var b=new byte[1048576+64];int keep=0,n;
@@ -147,33 +145,18 @@ public static partial class PatchEngine {
         }
         throw new InvalidDataException("当前桌面运行环境的封包格式尚未适配。");
     }
-    // The checkpoint contract is outside the patched modules. Reject a changed contract before any write.
-    static void CheckScheduler(string file){
-        const string hash="b763efc797f59948067c73fdfae5e594b2c049b352d164403ed5e6bd67447208";
-        const string message="智能体任务调度模块已变化，需要重新验证中断恢复。";
-        using(var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read))
-        using(var reader=new BinaryReader(stream)){
-            stream.Position=4;long begin=8L+reader.ReadUInt32();stream.Position=12;int count=reader.ReadInt32();
-            Check(count>0 && count<80000000 && begin>=16L+count && begin<=stream.Length,message);
-            string header=Encoding.UTF8.GetString(reader.ReadBytes(count));
-            var index=header.IndexOf("\"hash\":\""+hash+"\"",StringComparison.Ordinal);
-            Check(index>0,message);
-            string local=header.Substring(Math.Max(0,index-240),Math.Min(index,240));
-            var match=Regex.Match(local,@"""generation\.js"":\{""size"":62321,""offset"":""(\d+)"",\s*""integrity"":\{""algorithm"":""SHA256"",$");
-            long start=0;Check(match.Success&&long.TryParse(match.Groups[1].Value,out start)&&start>=0&&start<=stream.Length-begin-62321,message);
-            stream.Position=begin+start;
-            using(var algo=new SHA256Cng())Check(BitConverter.ToString(algo.ComputeHash(reader.ReadBytes(62321))).Replace("-","").ToLowerInvariant()==hash,message);
-        }
-    }
     internal static string Apply(string exe,string asar,string dir,string id,Action guard,LauncherInstall setup=null,Action<string> beforePublish=null) {
         guard();
-        using(File.OpenRead(exe)) {
-            string mode=Inspect(exe,asar,dir,id);
-            CheckScope(asar);
+        using(File.OpenRead(exe))
+        using(var core=new CoreInstall(asar)) {
+            string mode=Inspect(exe,asar,dir,id,false);
+            core.Preflight();
             Check(HashFile(asar)==id,"检查期间版本发生了变化。");
             if(mode=="current") {
+                core.Prepare(guard);
                 if(beforePublish!=null)beforePublish(id);
                 if(setup!=null)setup.Publish(guard);
+                guard();core.Recheck();core.Accept();
                 return id;
             }
             string backup=Path.Combine(dir,Stock+".asar");
@@ -183,7 +166,6 @@ public static partial class PatchEngine {
                 string next;
                 using(File.OpenRead(input)) {
                     Check(HashFile(input)==Stock && Asar.ReadVersion(input)==Version,"安装包或原始备份不匹配。");
-                    CheckScheduler(input);
                     long bytes=new FileInfo(input).Length;
                     var drive=new DriveInfo(Path.GetPathRoot(asar));
                     Check(drive.AvailableFreeSpace>bytes*(File.Exists(backup)?1L:2L)+67108864L,"磁盘空间不足，请至少预留 1 GB。");
@@ -201,10 +183,11 @@ public static partial class PatchEngine {
                 using(File.OpenRead(Path.Combine(dir,next+".json"))) {
                     var receipt=Record(dir,next);
                     Check(receipt!=null && receipt.revision==Revision && HashFile(backup)==Stock,"备份未通过最终复核。");
-                    CheckScope(asar);
+                    core.Prepare(guard);
                     if(beforePublish!=null)beforePublish(next);
                     if(setup!=null)setup.Publish(guard);
-                    Commit(tmp,asar,id,next,guard);
+                    Commit(tmp,asar,id,next,delegate {guard();core.Recheck();});
+                    core.Accept();
                 }
                 return next;
             }finally{Clean(tmp);}
@@ -213,7 +196,7 @@ public static partial class PatchEngine {
     internal static string Restore(string exe,string asar,string dir,string id,Action guard,Action prepareDirect=null) {
         guard();
         using(File.OpenRead(exe)) {
-            string mode=Inspect(exe,asar,dir,id);
+            string mode=Inspect(exe,asar,dir,id,false);
             Check(mode=="old"||mode=="current","当前版本不可还原。");
             string backup=Path.Combine(dir,Stock+".asar"),tmp=Temp(asar);
             using(File.OpenRead(backup))

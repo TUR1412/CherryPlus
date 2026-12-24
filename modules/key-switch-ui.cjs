@@ -10,16 +10,19 @@ function cherrySwitchScope(state,filtered,selection,metadata,providerId){
   const available=restore&&cherrySwitchPlan(state.items,red,'restore',restore);
   const on=targets.filter(k=>!k.isEnabled&&!red.has(k.id)).length;
   const off=targets.filter(k=>k.isEnabled).length;
+  const allOn=state.items.filter(k=>!k.isEnabled&&!red.has(k.id)).length;
+  const allOff=state.enabled;
+  const allSafe=state.items.length>0&&state.items.length<=10000;
   const only=targets.length>0&&!targets.some(k=>red.has(k.id))&&(on>0||state.enabled!==off);
-  function preview(action,entry){
-    if(!ready||selection.active&&selection.changed)return null;
-    const ids=action==='restore'?restore:entry?[entry.id]:targets.map(k=>k.id);
+  function preview(action,entry,all=false){
+    if(!ready||selection.active&&selection.changed||all&&!allSafe)return null;
+    const ids=action==='restore'?restore:all?state.items.map(k=>k.id):entry?[entry.id]:targets.map(k=>k.id);
     const plan=cherrySwitchPlan(state.items,red,action,ids);
     if(!plan||!plan.up.length&&!plan.down.length)return null;
     const matches=new Set(filtered.map(k=>k.id));
     const outside=plan.down.filter(id=>!matches.has(id)).length;
     const ordinals=ids.slice(0,4).map(id=>'#'+state.ordinals.get(id)).join('、')+(ids.length>4?' …':'');
-    const unit=selection.active?'所选':filtered.length===state.items.length?'全部':'匹配项';
+    const unit=all?'全部':selection.active?'所选':filtered.length===state.items.length?'全部':'匹配项';
     const title=action==='restore'?'恢复之前的启用组合？':action==='only'?
       (ids.length===1?'仅启用 '+ordinals+'？':'仅启用这 '+ids.length+' 把？'):
       (action==='on'?'启用':'停用')+unit+'？';
@@ -28,8 +31,8 @@ function cherrySwitchScope(state,filtered,selection,metadata,providerId){
       masked:entry?maskStoredApiKey(entry.key):'',total:state.items.length};
     return {summary,request:{action,ids:[...ids],stamp:metadata.stamp,blocked:[...red]}};
   }
-  return {ready,red,on,off,only,preview,enabled:state.enabled,restoreSkipped:available?.skip||0,
-    restoreCount:available&&(available.up.length||available.down.length)?available.after:null};
+  return {ready,red,on,off,allOn,allOff,allSafe,only,preview,previewAll:action=>preview(action,null,true),enabled:state.enabled,
+    restoreSkipped:available?.skip||0,restoreCount:available&&(available.up.length||available.down.length)?available.after:null};
 }
 function CherryOnlyKey({entry,ordinal,switches,disabled}){
   const h=import_react.createElement;
@@ -44,14 +47,15 @@ function CherryOnlyKey({entry,ordinal,switches,disabled}){
     onClick:()=>switches.begin('only',entry)},selected?'仅此项':'仅启用');
 }
 function CherrySwitchButtons({switches,disabled,selection,filtering}){
-  const h=import_react.createElement,scope=selection.active?'所选':filtering?'匹配':'全部';
+  if(!selection.active&&!filtering)return null;
+  const h=import_react.createElement,scope=selection.active?'所选':'匹配';
   const stop=disabled||!switches.ready||selection.changed;
   const action=(label,kind,n,off)=>h(Button,{type:'button',size:'sm',variant:'outline',disabled:stop||off,
     style:{fontSize:12,paddingInline:7,height:28,flex:'1 0 auto',fontVariantNumeric:'tabular-nums'},
     onClick:()=>switches.begin(kind)},label+(n==null?'':' '+n));
-  return h('div',{role:'group','aria-label':'批量切换启用状态',style:{display:'flex',gap:5,flexWrap:'wrap'}},
-    action('启用'+scope,'on',switches.on,!switches.on),action('停用'+scope,'off',switches.off,!switches.off),
-    (selection.active||filtering)?action('仅启用'+scope,'only',null,!switches.only):null);
+  return h('div',{role:'group','aria-label':'按当前范围批量切换',className:'rounded-md border border-border/70 p-2',style:{display:'grid',gap:6}},
+    h('div',{style:{fontSize:11,color:'var(--muted-foreground)'}},selection.active?'已选密钥':'当前筛选 · '+switches.on+' 把可启用 · '+switches.off+' 把可关闭'),
+    h('div',{style:{display:'flex',gap:5,flexWrap:'wrap'}},action('启用'+scope,'on',switches.on,!switches.on),action('停用'+scope,'off',switches.off,!switches.off),action('仅启用'+scope,'only',null,!switches.only)));
 }
 function CherrySwitchReview({review:r,cancel,confirm,busy}){
   const h=import_react.createElement,none=r.after===0,wide=r.action==='only'||r.action==='restore';

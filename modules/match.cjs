@@ -4,12 +4,15 @@ function cherryFacts(error) {
   // The error card may only show 500 characters. Inspect bounded provider fields before creating that preview.
   // Do not read the request, prompt, URL, key, or outgoing headers. Keep downstream quotations out of local evidence.
   const fields=[],local=[],codes=[],statuses=[],seen=new Set();
-  let sharedBilling=false, keyScope=false;
+  let sharedBilling=false, keyScope=false, localSource=false;
+  // These outcomes cannot be replayed safely, even with a different model or key.
+  const committed=/\brequest[_ -](?:outcome[_ -]unknown|already[_ -]completed|in[_ -]progress)\b/i;
   let count=0,budget=65536,relay=false,noRetry=false,quoted=false,explicit=0,wrapperStatus=0,localStatus=0;
   const pi=/cannot be routed through the internal gateway for pi agents/i;
   function add(value,owner,code=false){
     if(typeof value!=='string'||!value||++count>100)return;
     const s=value.slice(0,code?256:16384).toLowerCase();
+    if(committed.test(s))noRetry=true;
     const at=s.search(pi);
     if(at>=0)relay=true;
     if(!code&&owner){
@@ -45,12 +48,15 @@ function cherryFacts(error) {
       if(x[key]!=null){if(/^(?:api[_ -]?key|key|token|credential)$/i.test(String(x[key]).trim()))keyScope=true;else sharedBilling=true}
     }
     if(x.shouldRetry===false||x.should_retry===false||x.retry_allowed===false||x.retryable===false||x.no_retry===true||x.noRetry===true)noRetry=true;
-    const headers=x.responseHeaders;
+    if(x.errorSource==='local')localSource=true;
+    const headers=depth===0?x.responseHeaders:undefined;
     if(headers&&typeof headers==='object'){
       for(const k of ['x-billing-scope','x-quota-scope','x-ratelimit-scope','ratelimit-scope']){
         const scope=typeof headers.get==='function'?headers.get(k):headers[Object.keys(headers).find(n=>n.toLowerCase()===k)];
         if(scope!=null){if(/^(?:api[-_ ]?key|key|credential)$/i.test(String(scope).trim()))keyScope=true;else sharedBilling=true}
       }
+      const outcome=typeof headers.get==='function'?headers.get('cherry-error-code'):headers[Object.keys(headers).find(k=>k.toLowerCase()==='cherry-error-code')];
+      if(typeof outcome==='string'&&committed.test(outcome))noRetry=true;
       const flag=typeof headers.get==='function'?headers.get('x-should-retry'):headers['x-should-retry']??headers['X-Should-Retry']??headers[Object.keys(headers).find(k=>k.toLowerCase()==='x-should-retry')];
       if(String(flag).trim().toLowerCase()==='false')noRetry=true;
     }
@@ -60,6 +66,11 @@ function cherryFacts(error) {
       // The localized heading can speculate about access. Only peel it for a complete, identifiable Cherry error envelope.
       const wrapped=/^模型不存在[，,]\s*或你无权访问该模型\s*\(cherry-gateway\/[\w.-]+\s+(API error \(503\):\s*\{[\s\S]+\})\)\s*$/i.exec(v);
       if(wrapped&&v.length<=32768){try{const original=JSON.parse(wrapped[1].slice(wrapped[1].indexOf('{')));if(original?.error?.code==='model_not_found'&&typeof original.error.message==='string'&&/request body buffering capacity is exhausted/i.test(original.error.message))v=wrapped[1]}catch{}}
+      // Peel the localised display heading only for a complete, parseable gateway envelope.
+      if(owner&&v.length<=32768){
+        const envelope=/^(?:[^\n]{0,256}?\()?cherry-gateway\/[\w.-]+\s+(API error \([45]\d\d\):\s*)(\{[\s\S]+\})\)?\s*$/i.exec(v);
+        if(envelope){try{const inner=JSON.parse(envelope[2]);if(inner?.error){add(envelope[1],true);walk(inner,depth+1,true);continue}}catch{}}
+      }
       const payload=v.replace(/^\s*(?:(?:api error\s*\([45]\d\d\)|http\s+[45]\d\d|[45]\d\d)\s*:\s*)/i,'');
       if(payload.length<=32768&&/^\s*\{/.test(payload)){
         try{const obj=JSON.parse(payload);if(payload!==v)add(v.slice(0,v.length-payload.length),owner);walk(obj,depth+1,owner);continue}catch{}
@@ -89,7 +100,9 @@ function cherryFacts(error) {
   const denied=/\b(?:api|endpoint|service)[_ -]+(?:is[_ -]+)?(?:blocked|disabled|forbidden)\b|\b(?:permission_error|permission_denied|forbidden|access_denied|endpoint_disabled|unsupported_country_region_territory|insufficient_permissions?|invalid_scope|ip_not_allowed|invalid_organization|account_deactivated|organization_deactivated|account_suspended)\b/.test(text)||/(?:permission|access)[_ -]denied|do not have access|\bforbidden\b|(?:account|user|project|organi[sz]ation|workspace|tenant|region|country)[_ -]+(?:(?:is|has been)[_ -]+)?(?:banned|blocked|suspended|deactivated|disabled|unauthorized|forbidden|restricted)|(?:endpoint|api)[ _-]+(?:is[ _-]+)?disabled|authentication required for provider|no authentication method selected|(?:missing|no(?:[_ -]enabled)?)[_ -]api[_ -]key|api[_ -]key[_ -](?:is[_ -])?(?:missing|required|not[_ -]configured)|(?:账户|账号|用户|项目|组织|地区|接口).{0,18}(?:封禁|冻结|停用|禁用|已关闭|欠费)|无权限|没有权限|未配置.{0,8}密钥/.test(localText);
   const transport=/\b(?:model_response_failed|empty_model_stream|incomplete_tool_input|econnrefused|err_connection_refused|upstream[_ -]reset|socket hang up|socket (?:is )?closed|fetch failed|network connection (?:lost|closed)|connection (?:closed|reset by peer|terminated|lost)|unexpected (?:end of file|eof)|(?:sse|event)[_ -]stream (?:closed|interrupted|error)|terminated prematurely|temporary failure in name resolution|und_err_connect_timeout|err_timed_out|err_network_changed|err_quic_protocol_error|enetunreach|ehostunreach|disconnect\/reset before headers)\b|(?:网络|连接|传输).{0,6}(?:重置|中断|断开|超时)/i.test(text)||/upstream[_ -]?http\/?2[_ -]?stream[_ -]?(?:error|failed)|(?:upstream|response) stream (?:failed|interrupted|unexpectedly closed|ended prematurely|ended without a finish)|connection interrupted|while receiving the response|failed to process successful response|invalid json response|response processing terminated|stream prematurely closed|prematurely closed stream|failed to fetch|network ?error|unexpected end of (?:stream|response)|\b(?:err_http2_stream_error|err_http2_protocol_error|err_incomplete_chunked_encoding|und_err_socket|und_err_headers_timeout|und_err_body_timeout|err_connection_reset|err_connection_closed|err_internet_disconnected|econnreset|econnaborted|etimedout|epipe|eai_again)\b|上游.{0,10}(?:流中断|连接重置|连接中断|响应超时)/i.test(text);
   const nestedRate=status>=500&&(statuses.includes(429)||rateOnly||/\b(?:http\s+|api error\s*\()429\b/.test(text));
-  return {status,explicit,wrapperStatus,keyScope,nestedRate,sharedBilling,nested401,untrustedCause,transport,text,localText,structured,relay,quoted,denied,noRetry,hardQuota};
+  // Validation responses can quote the bad field value. The quote is not billing evidence.
+  const fieldError=/\b(?:validation_error|schema_validation_error|invalid_format|invalid_field|invalid_parameter|invalid_argument|invalid_request_parameter|unsupported_parameter|invalid_type|invalid_value|type_error|invalid_union)\b/.test(structured)||/\b(?:invalid (?:field|value|parameter|format)|expected (?:an? )?(?:integer|number|string|boolean)|validation failed)\b|(?:字段|参数|输入值).{0,72}(?:无效|不合法|不正确|格式错误|校验失败|类型错误)|(?:格式|类型)(?:不正确|不合法|错误)/i.test(localText);
+  return {status,explicit,wrapperStatus,keyScope,nestedRate,sharedBilling,nested401,untrustedCause,transport,text,localText,structured,relay,quoted,denied,noRetry,hardQuota,localSource,fieldError};
 }
 function cherryRateHardLimit(f){
   return !!(f.hardQuota||f.denied||f.noRetry||f.untrustedCause||f.nested401||/(?:billing[_ -](?:error|hard|limit)|insufficient[_ -]?(?:quota|credit|balance|funds)|quota[_ -]?exhausted|payment[_ -]required|enforced_spend_limit|usage[_ -]limit[_ -](?:reached|exceeded)|spend[_ -](?:cap|limit)|消费上限|月度额度|余额不足|欠费)/i.test(f.structured+' '+f.localText));
@@ -120,16 +133,24 @@ function cherrySharedQuota(f){
   if(f.quoted&&!f.sharedBilling&&!/\b(?:account|project|organization|subscription)\b/.test(f.structured))return false;
   return f.sharedBilling||/(?:^|[^a-z])(?:shared|organi[sz]ation|org|project|workspace|tenant|subscription|account|monthly|billing[_ -](?:hard|budget)|enforced[_ -]spend|spend[_ -](?:cap|limit)|budget)(?:[^a-z]|$)|共享|组织|项目|工作区|月度|全局|账户|账号|消费上限/.test(f.text);
 }
+// Recognise a financial refusal by its meaning, not an HTTP allowlist. Only
+// response-owned fields may support an action against a saved credential.
 function cherryBalanceFallback(f){
-  if(!f||![402,403,429].includes(f.status)||f.denied||f.noRetry||f.untrustedCause||f.nested401||f.relay||f.quoted||f.sharedBilling)return false;
-  if(cherryBillingStop(f))return false;
-  const t=f.text;
-  if(/(?:^|[^a-z])(?:organi[sz]ation|org|project|workspace|tenant|team|subscription|shared|monthly|daily|global|overall|budget|spend|account[_ -](?:wide|level|billing|quota|usage|insufficient)|billing[_ -](?:hard|budget|account)|enforced[_ -]spend|quota[_ -]exceeded[_ -]for|insufficient[_ -]permissions?|payment[_ -]required|precharge)(?:$|[^a-z])|组织|项目|工作区|共享|全局|月度|每日|消费上限|账户级|订阅|预算|预扣费|权限|被封|不允许/.test(t))return false;
-  if(/try again in|per (?:minute|hour|day)|rate[_ -]?limit[_ -]exceeded|每分钟|每小时|日限额|can (?:only )?afford|max[_ ]tokens/.test(t))return false;
-  // These fields are compatible with the user's one-account-per-key provider.
-  // Quota-only / rate-window text is not enough to disable a healthy credential.
-  if(/\binsufficient[_ -](?:account[_ -])?balance\b|\bcredit_balance_too_low\b|余额不足|余额已用尽|(?:账户|账号)(?:总)?(?:余额|额度)(?:已)?(?:不足|耗尽|用尽)|额度耗尽|配额不足/.test(f.localText))return true;
-  return f.keyScope&&/\binsufficient_quota\b/.test(f.structured+' '+f.localText)||/(?:api[_ -]?key|token|密钥|令牌)[_ :\u3000-]{0,3}(?:balance|credits?|quota|余额|额度|配额)[_ -]?(?:is[_ -]?)?(?:exhausted|depleted|insufficient|empty|zero|(?:已|为)?(?:不足|耗尽|用尽|零))/.test(f.localText);
+  if(!f||f.localSource||f.fieldError||f.denied||f.noRetry||f.untrustedCause||f.nested401||f.accountState||f.relay||f.quoted||f.sharedBilling||f.nestedRate||cherryBillingStop(f))return false;
+  if([401,405,407,413,415,451].includes(f.status))return false;
+  const all=f.text, own=f.localText, t=own.replace(/[_-]+/g,' ').replace(/\s+/g,' ');
+  if(/\b(?:organi[sz]ation|org|project|workspace|tenant|team|subscription|shared|monthly|daily|global|overall|budget|spend|account (?:wide|level|billing|quota|usage|insufficient)|quota exceeded for|insufficient permissions?|payment required|billing hard limit|invalid api key|unsupported parameter|context length exceeded)\b|组织|项目|工作区|共享|全局|月度|每日|消费上限|账户级|订阅|预算|权限|被封|不允许|上下文过长|参数错误|并发|限流/.test(t))return false;
+  if(/\b(?:rate limit|too many requests|per (?:second|minute|hour|day)|rpm|rpd|tpm|tpd|can (?:only )?afford|token limit|not (?:an? )?(?:insufficient|low)|no (?:balance|credit) (?:error|issue))\b|每秒|每分钟|每小时|日限额|并非余额不足|不是余额不足|不存在余额不足|余额充足|余额不足(?:的)?示例|(?:示例|引用|字段值).{0,48}(?:余额不足|额度不足|配额不足)/.test(t))return false;
+  if(/\b(?:billing_hard_limit|quota_exceeded_for_account|session_turn_limit_exceeded|invalid_api_key|context_length_exceeded|invalid_request_parameter|unsupported_parameter|account_suspended|error_source_local)\b/.test(all))return false;
+  if(/\b(?:insufficient_user_quota|insufficient_(?:api_key_|token_)?(?:balance|funds|credits?)|credit_balance_too_low|(?:api_key_|token_)?(?:balance|credits?)_(?:depleted|exhausted|insufficient))\b/.test(f.structured))return true;
+  const money=/\b(?:(?:not enough|insufficient|inadequate) (?:available |remaining |api key |user |prepaid )?(?:balance|funds|credits?)|(?:balance|credits?|funds) (?:(?:is|are|has been|have been) )?(?:too low|insufficient|exhausted|depleted|empty|zero|not enough)|out of credits?)\b|(?:余额|可用资金|点数|剩余金额)(?:已|为|已被|已经)?(?:不足|不够|耗尽|用完|用尽|零(?![点一二三四五六七八九])|0(?:[.．]0+)?(?![\d.．,，][0-9]|\d|[eE][+-]?\d))|(?:无法|不足以)(?:预留|预扣|预付).{0,30}(?:费用|金额|额度|充值)/.test(t);
+  const scoped=f.keyScope||/(?:api key|token|密钥|令牌)\s*(?:可用|剩余)?\s*(?:quota|额度|配额)/.test(t);
+  const quota=/(?:quota|额度|配额)\s*(?:is |已|为|已被|已经)?(?:insufficient|exhausted|depleted|empty|zero|不足|用尽|用完|耗尽|零(?![点一二三四五六七八九])|0(?:[.．]0+)?(?![\d.．,，][0-9]|\d|[eE][+-]?\d))|insufficient quota/.test(t);
+  if(!money&&!(quota&&(scoped||/充值|top up|recharge|prepaid/.test(t))))return false;
+  // A request-sizing suggestion alone is not a financial failure. Unscoped
+  // billing_error/insufficient_quota may be a shared, recoverable quota hold.
+  if(!scoped&&/\bbilling_error\b/.test(f.structured)&&/\binsufficient_quota\b/.test(f.structured)&&!/(?:api key|密钥|令牌|预留|预扣)/.test(t))return false;
+  return true;
 }
 function cherryToolRoute(f){
   return !!f&&[0,400,422,500,502,503].includes(f.status)&&!f.noRetry&&!f.denied&&!f.relay&&!f.untrustedCause&&!f.hardQuota&&
@@ -170,6 +191,7 @@ function cherryFastMode(f,cfg){return f.status===429?cfg.local429Mode==='race'&&
 function cherryFastEligible(f){
   if(f.status!==429||f.relay||cherryRateHardLimit(f))return false;
   if(/\b(?:daily|monthly|per day|per month|rpd|tpd|quota|budget|financial)\b|每日|每天|每月|日限额|额度不足|用尽|预算/.test(f.text))return false;
+  if(f.keyScope&&!f.sharedBilling&&!cherryScopedRate(f))return true;
   return /rate[ _-]?limit|too[ _-]many[ _-]requests|temporar(?:y|ily)|overload|\bbusy\b|\b(?:rpm|tpm)\b|per[ _-](?:minute|second)|concurren(?:t|cy)|capacity|限流|资源(?:繁忙|紧张)|请求(?:过快|过多|频繁)|并发|稍后重试/.test(f.structured+' '+f.localText);
 }
 // Keep separate scheduling for transient failures and rate limits. A provider
@@ -224,7 +246,7 @@ function cherryPiCategory(value,classify){
 function cherryTextRule(rows,p,status,text){
   let retry=false;
   for(const row of (Array.isArray(rows)?rows.slice(0,60):[])){
-    if(!row||row.enabled===false||(row.p&&row.p!==p)||typeof row.q!=='string')continue;
+    if(!row||row.enabled===false||(row.p&&row.p!=='*'&&row.p!==p)||typeof row.q!=='string')continue;
     const q=row.q.trim().toLowerCase();
     if(q.length<2||q.length>96||!text.includes(q))continue;
     const match=String(row.s||'*').toLowerCase();

@@ -7,7 +7,7 @@ function cherryKeySearchIndex(state,providerId,marks,notes,balanceNotes){
   if(Array.isArray(notes))for(const n of notes)if(n?.p===providerId&&n.status===401&&state.ordinals.has(n.k))auth.set(n.k,n);
   const balances=new Map();
   if(Array.isArray(balanceNotes))for(const r of balanceNotes){
-    if(r?.p===providerId&&state.ordinals.has(r.k)&&Number.isFinite(r.at)&&[0,402,403,429].includes(r.status))balances.set(r.k,r);
+    if(r?.p===providerId&&state.ordinals.has(r.k)&&Number.isFinite(r.at)&&(r.status===0||Number.isInteger(r.status)&&r.status>=400&&r.status<=599))balances.set(r.k,r);
   }
   let balanceOff=0;
   for(const k of state.items){
